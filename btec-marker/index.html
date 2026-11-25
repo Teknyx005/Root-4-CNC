@@ -54,6 +54,7 @@ main .wrap { padding-block: 20px 64px; display: grid; gap: 20px }
 .small { font-size: .85rem }
 .eyebrow { font-family: var(--f-mono); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px; display: grid; gap: 14px; min-width: 0 }
+.panel > *, main .wrap > * { min-width: 0 }
 
 .btn { border: 1px solid var(--line); background: var(--surface); padding: 8px 14px; border-radius: var(--r); cursor: pointer; font-weight: 500; white-space: nowrap }
 .btn:hover { border-color: var(--accent) }
@@ -133,6 +134,30 @@ table.mk thead .name { background: var(--surface-2); z-index: 2 }
 .empty p { max-width: 52ch; margin: 0 }
 .note { background: var(--accent-soft); border-radius: var(--r); padding: 10px 12px; font-size: .88rem }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--surface); padding: 10px 16px; border-radius: var(--r); font-size: .9rem; z-index: 20; max-width: calc(100% - 32px) }
+/* Claude panels */
+.drop { border: 1px dashed var(--line); border-radius: var(--r); padding: 12px; background: var(--surface-2); display: grid; gap: 8px }
+.drop input[type=file] { max-width: 100%; font-size: .9rem }
+.files { margin: 0; padding-left: 18px; font-size: .88rem }
+.spin { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; flex: none }
+@keyframes spin { to { transform: rotate(360deg) } }
+.preview { border-top: 1px solid var(--line); padding-top: 14px }
+.ai-list { display: grid }
+.ai-crit { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--line) }
+.ai-crit p { margin: 0 }
+.sug { font: 600 .72rem var(--f-mono); padding: 2px 6px; border-radius: 3px; margin-left: 6px; letter-spacing: .03em }
+.sug.a { background: var(--g-d-soft); color: var(--g-d) } .sug.n { background: var(--g-u-soft); color: var(--g-u) }
+.good { border-left: 3px solid var(--g-d); padding-left: 10px }
+.issues { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px }
+.issues li { border-left: 3px solid var(--g-u); padding-left: 10px }
+.should { margin-top: 4px; background: var(--surface-2); padding: 6px 8px; border-radius: 4px }
+.where { font: 500 .78rem var(--f-mono); color: var(--muted) }
+.warn { background: var(--g-m-soft); color: var(--ink); border-radius: var(--r); padding: 10px 12px; margin: 0 }
+details > summary { cursor: pointer }
+table.acc { border-collapse: collapse; width: 100%; font-size: .88rem; min-width: 640px }
+table.acc th, table.acc td { border-bottom: 1px solid var(--line); padding: 8px; text-align: left; vertical-align: top }
+table.acc th { background: var(--surface-2); font-weight: 600 }
+.v { font: 600 .72rem var(--f-mono); padding: 2px 6px; border-radius: 3px; white-space: nowrap }
+.v.correct { background: var(--g-d-soft); color: var(--g-d) } .v.partly { background: var(--g-m-soft); color: var(--g-m) } .v.incorrect { background: var(--g-u-soft); color: var(--g-u) }
 @media (max-width: 560px) {
   .crit-row { grid-template-columns: 74px 1fr; } .crit-row .btn { grid-column: 2; justify-self: end }
   table.mk .name { min-width: 120px }
@@ -202,7 +227,7 @@ function gradeChips(grades) {
 /* ---------- storage ---------- */
 let docs = {};          // id -> document
 let backend = null;     // {mode, loadAll, put, remove}
-const caps = { downloads: null };
+const caps = { downloads: null, sample: null, imgLimits: null, maxPrompt: 262144 };
 let loadFailed = false;
 
 function localBackend() {
@@ -289,7 +314,7 @@ function stats(asg) {
 /* ---------- view state ---------- */
 let view = { name: "home" };
 let restorePreview = null;
-function go(v) { view = v; render(); window.scrollTo(0, 0); }
+function go(v) { view = v; pending.briefFile = []; pending.workFile = []; render(); window.scrollTo(0, 0); }
 
 /* ---------- render ---------- */
 function render() {
@@ -309,7 +334,7 @@ function vHome() {
     <div class="panel empty">
       <span class="eyebrow">Mark book is empty</span>
       <h1>Start marking BTEC assignments</h1>
-      <p class="muted">Add a group of learners, set up an assignment with its Pass, Merit and Distinction criteria, then tick criteria off in the grid. Grades are worked out for each learning aim, and each learner gets a feedback record you can download.</p>
+      <p class="muted">Add a group of learners, set up an assignment with its Pass, Merit and Distinction criteria, then tick criteria off in the grid. You can upload a brief to fill in the criteria, and upload learners' work for Claude to check and suggest marks. Grades are worked out for each learning aim, and each learner gets a feedback record you can download.</p>
       <div class="row" style="justify-content:center">
         <button class="btn primary" data-act="newAssignment">New assignment</button>
         <button class="btn" data-act="loadExample">Load an example to try it</button>
@@ -373,7 +398,7 @@ function gridTab(a) {
 
 function detailsTab(a) {
   const gs = groups();
-  return `
+  return `${briefPanel(a)}
     <div class="panel">
       <h2>Assignment details</h2>
       <div class="grid2">
@@ -401,6 +426,11 @@ function detailsTab(a) {
           <textarea id="pasteCrit" placeholder="One per line, code first:&#10;A.P1 Explain the …&#10;A.M1 Analyse the …&#10;AB.D1 Evaluate the …"></textarea>
           <div><button class="btn" data-act="pasteCrit">Add these criteria</button></div>
         </div></details>
+    </div>
+    <div class="panel">
+      <h2>Marking guidance for Claude</h2>
+      <p class="small muted">Optional. Add model answers, expected values and tolerances, correct program lines, or points a correct answer must include. Claude treats this as the authority when it checks answers.</p>
+      <textarea id="f-guide" data-bind="asg:guide" rows="6" placeholder="e.g. Task 2: spindle speed for a 10 mm HSS cutter in aluminium is about 2,400 rev/min (accept 2,000 to 3,000).">${esc(a.guide)}</textarea>
     </div>
     <div class="panel"><div class="row between"><span class="small muted">Deleting removes the assignment and all its marks and feedback.</span>
       <button class="btn danger" data-act="delAssignment" data-confirm="Tap again to delete">Delete assignment</button></div></div>`;
@@ -431,6 +461,7 @@ function vLearner() {
         <label class="f">Date assessed<input type="date" id="m-ass" data-bind="mark:ass" value="${esc(mk.ass)}"></label>
       </div>
     </div>
+    ${aiPanel(a, l, mk)}
     <div class="panel"><h2>Criteria</h2><div>${a.criteria.map(c => { const v = mk.c[c.id] || ""; return `
       <div class="fb-crit">
         <div class="row between"><div><span class="code lv-${levelOf(c.code)}">${esc(c.code)}</span> <span>${esc(c.text)}</span></div>
@@ -526,7 +557,7 @@ const actions = {
   addCrit: () => { const a = docs[view.id]; a.criteria.push({ id: newId("c"), code: "", text: "" }); persist(a); render(); },
   delCrit: t => { const a = docs[view.id]; a.criteria = a.criteria.filter(c => c.id !== t.dataset.cid); persist(a); render(); },
   pasteCrit: () => { const a = docs[view.id]; const add = parseCritLines($("#pasteCrit").value); if (!add.length) return toast("Paste at least one line, for example: A.P1 Explain the …"); a.criteria.push(...add); persist(a); render(); toast(`Added ${add.length} criteria`); },
-  delAssignment: async () => { await removeDoc(view.id); go({ name: "home" }); toast("Assignment deleted"); },
+  delAssignment: async () => { for (const d of Object.values(docs)) if (d.kind === "review" && d.asg === view.id) await removeDoc(d.id); await removeDoc(view.id); go({ name: "home" }); toast("Assignment deleted"); },
   newGroup: () => { const g = { id: newId("g"), kind: "group", name: "", learners: [] }; persist(g); go({ name: "group", id: g.id }); },
   openGroup: t => go({ name: "group", id: t.dataset.id }),
   addLearners: () => { const g = docs[view.id]; const names = $("#addLearners").value.split(/\r?\n/).map(s => s.trim()).filter(Boolean); if (!names.length) return toast("Type or paste at least one name"); names.forEach(n => g.learners.push({ id: newId("l"), name: n })); persist(g); render(); toast(`Added ${names.length} learners`); },
@@ -534,6 +565,17 @@ const actions = {
   delLearner: t => { const g = docs[view.id]; g.learners = g.learners.filter(l => l.id !== t.dataset.lid); persist(g); render(); },
   delGroup: async () => { await removeDoc(view.id); go({ name: "groups" }); toast("Group deleted"); },
   loadExample,
+  importBrief: () => importBrief(),
+  markWork: () => markWork(),
+  stopAI: () => { if (aiJob && aiJob.ctrl) aiJob.ctrl.abort(); },
+  discardBrief: () => { briefPreview = null; render(); },
+  applyBrief: t => applyBrief(t.dataset.mode),
+  acceptAI: t => { const a = docs[view.id]; const c = a.criteria.find(x => x.id === t.dataset.cid); const r = c && findRes(reviewOf(a, view.lid), c); if (!r) return; const mk = markOf(a, view.lid); mk.c[c.id] = r.outcome === "a" ? "a" : "n"; mk.cc[c.id] = aiComment(r); if (!mk.ass) mk.ass = today(); persist(a); render(); },
+  acceptAllAI: () => { const a = docs[view.id]; const rv = reviewOf(a, view.lid); if (!rv) return; const mk = markOf(a, view.lid); let n = 0;
+    for (const c of a.criteria) { const r = findRes(rv, c); if (r) { mk.c[c.id] = r.outcome === "a" ? "a" : "n"; mk.cc[c.id] = aiComment(r); n++; } }
+    const res = rv.result || {}; if (res.overall) mk.fb = String(res.overall); if (res.action) mk.ff = String(res.action); if (!mk.ass) mk.ass = today();
+    persist(a); render(); toast(`Accepted suggestions for ${n} criteria. Check them before you sign off.`); },
+  acceptFbAI: () => { const a = docs[view.id]; const res = reviewOf(a, view.lid)?.result || {}; const mk = markOf(a, view.lid); if (res.overall) mk.fb = String(res.overall); if (res.action) mk.ff = String(res.action); persist(a); render(); toast("Feedback added"); },
   csv: () => { const a = docs[view.id]; saveFile(fileSafe(`${a.unit} ${a.title} marks`) + ".csv", buildCsv(a)); },
   record: () => { const a = docs[view.id]; const l = learnersOf(a).find(x => x.id === view.lid); saveFile(fileSafe(`${l.name} ${a.unit} ${a.title} assessment record`) + ".html", buildRecord(a, l)); },
   copyFb: () => {
@@ -580,6 +622,7 @@ document.addEventListener("change", e => {
     target.value = target.value.trim() ? target.value.trimEnd() + " " + phrase : phrase;
     bind(target); t.value = ""; target.focus();
   }
+  if ((t.id === "briefFile" || t.id === "workFile") && t.files) { pending[t.id] = [...t.files]; render(); return; }
   if (t.id === "restoreFile" && t.files[0]) {
     const r = new FileReader();
     r.onload = () => {
@@ -631,7 +674,7 @@ function buildRecord(a, l) {
   const row = (k, v) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(l.name)} – ${esc(a.unit)} assessment record</title>
 <style>body{font:14px/1.45 Arial,Helvetica,sans-serif;color:#111;max-width:820px;margin:24px auto;padding:0 16px}h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:22px 0 6px;border-bottom:2px solid #111;padding-bottom:3px}
-table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:6px 8px;text-align:left;vertical-align:top}th{background:#eee;width:28%}.c th{width:auto}.y{font-weight:bold;color:#14632f}.n{font-weight:bold;color:#9b2a22}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:6px 8px;text-align:left;vertical-align:top;white-space:pre-wrap}th{background:#eee;width:28%}.c th{width:auto}.y{font-weight:bold;color:#14632f}.n{font-weight:bold;color:#9b2a22}
 .box{border:1px solid #999;padding:8px 10px;min-height:48px;white-space:pre-wrap}.sig td{height:38px}@media print{body{margin:0}}</style></head><body>
 <p style="margin:0;color:#555">${esc(s.centre || "")}</p><h1>Assessment record</h1>
 <table>${row("Learner", l.name)}${row("Unit", (a.unit || "") + (a.unitTitle ? " – " + a.unitTitle : ""))}${row("Assignment", a.title)}${row("Assessor", a.assessor)}${row("Submission", att)}${row("Issue date", fmtDate(a.issued))}${row("Hand-in deadline", fmtDate(a.due))}${row("Date submitted", fmtDate(mk.sub))}${row("Date assessed", fmtDate(mk.ass))}</table>
@@ -642,6 +685,297 @@ ${a.criteria.map(c => { const v = mk.c[c.id]; return `<tr><td><b>${esc(c.code)}<
 <h2>Action to improve</h2><div class="box">${esc(mk.ff || "")}</div>
 <h2>Declarations</h2><table class="sig"><tr><th>Assessor signature</th><td></td><th style="width:12%">Date</th><td style="width:18%"></td></tr><tr><th>Learner signature</th><td></td><th>Date</th><td></td></tr></table>
 <p style="color:#555;font-size:12px">I confirm the evidence submitted is my own work.</p></body></html>`;
+}
+
+/* ---------- Claude: reading briefs and marking work ---------- */
+const LIBS = {
+  pdf: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
+  pdfWorker: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js",
+  mammoth: "https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js",
+};
+const ACCEPT = ".pdf,.docx,.txt,.md,.jpg,.jpeg,.png,.webp,.gif";
+const pending = { briefFile: [], workFile: [] };   // files chosen but not yet sent
+let aiJob = null;          // {kind: "brief"|"mark", lid, status, ctrl}
+let briefPreview = null;   // {asgId, name, data, text, notes}
+const enc = new TextEncoder();
+const arr = x => Array.isArray(x) ? x : [];
+const str = x => (x == null ? "" : String(x));
+const normCode = c => str(c).toUpperCase().replace(/\s+/g, "");
+
+const loadedScripts = {};
+function loadScript(src) {
+  return loadedScripts[src] ||= new Promise((res, rej) => {
+    const el = document.createElement("script"); el.src = src; el.onload = res;
+    el.onerror = () => { delete loadedScripts[src]; rej(new Error("Couldn't load " + src)); };
+    document.head.appendChild(el);
+  });
+}
+async function getPdf() {
+  await loadScript(LIBS.pdf); await loadScript(LIBS.pdfWorker); // worker code runs on the page if a Worker can't start
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = LIBS.pdfWorker;
+  return window.pdfjsLib;
+}
+function clip(text, maxBytes) {
+  const b = enc.encode(text); if (b.length <= maxBytes) return [text, false];
+  return [new TextDecoder().decode(b.slice(0, maxBytes)) + "\n[…cut short: too long to send in full]", true];
+}
+async function fitImage(blob) {
+  const lim = caps.imgLimits; if (!lim) return null;
+  if (blob.size <= lim.maxInputBytes && lim.mediaTypes.includes(blob.type)) return blob;
+  const bmp = await createImageBitmap(blob); const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+}
+// Turns uploaded files into text for Claude, plus page images for photos and scanned PDF pages.
+async function readFiles(files, status) {
+  const out = { text: "", images: [], notes: [] }; const maxImg = caps.imgLimits ? caps.imgLimits.maxCount : 0;
+  const addImg = async (blob, label) => {
+    if (out.images.length >= maxImg) { out.notes.push(maxImg ? `${label} wasn't sent: the limit is ${maxImg} images per run.` : `${label} wasn't sent: images can't be sent from this view.`); return; }
+    const b = await fitImage(blob);
+    if (b) { out.images.push(b); out.text += `\n[Attached image ${out.images.length}: ${label}]\n`; } else out.notes.push(`${label} wasn't sent.`);
+  };
+  for (const f of files) {
+    const n = f.name.toLowerCase(); status(`Reading ${f.name}…`);
+    try {
+      if (n.endsWith(".pdf")) {
+        const lib = await getPdf(); const pdf = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
+        let t = ""; const scanned = [];
+        for (let i = 1; i <= pdf.numPages; i++) {
+          const pg = await pdf.getPage(i); const tc = await pg.getTextContent();
+          const pt = tc.items.map(it => it.str + (it.hasEOL ? "\n" : " ")).join("");
+          if (pt.replace(/\s/g, "").length < 40) scanned.push(i);
+          t += `\n[${f.name}, page ${i}]\n${pt}`;
+        }
+        out.text += `\n=== FILE: ${f.name} (${pdf.numPages} pages) ===\n${t}\n`;
+        for (const i of scanned) {   // little or no text: send the page as a picture (handwriting, drawings, scans)
+          if (out.images.length >= maxImg) { out.notes.push(`${f.name} page ${i} has no readable text and wasn't sent as an image (limit reached).`); continue; }
+          status(`Scanning ${f.name}, page ${i}…`);
+          const pg = await pdf.getPage(i); const v1 = pg.getViewport({ scale: 1 }); const vp = pg.getViewport({ scale: Math.min(2.5, 1500 / v1.width) });
+          const c = document.createElement("canvas"); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+          await pg.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+          await addImg(await new Promise(r => c.toBlob(r, "image/jpeg", 0.82)), `${f.name} page ${i} (scanned)`);
+        }
+      } else if (n.endsWith(".docx")) {
+        await loadScript(LIBS.mammoth); const r = await window.mammoth.extractRawText({ arrayBuffer: await f.arrayBuffer() });
+        out.text += `\n=== FILE: ${f.name} ===\n${r.value}\n`;
+        out.notes.push(`Pictures inside ${f.name} aren't sent. Upload important photos or drawings as separate image files.`);
+      } else if ((f.type || "").startsWith("image/") || /\.(jpe?g|png|webp|gif)$/.test(n)) {
+        await addImg(f, f.name);
+      } else if (/\.(txt|md)$/.test(n) || (f.type || "").startsWith("text/")) {
+        out.text += `\n=== FILE: ${f.name} ===\n${await f.text()}\n`;
+      } else out.notes.push(`${f.name} was skipped. Use PDF, Word (.docx), text or image files.`);
+    } catch (e) { console.error(e); out.notes.push(`${f.name} couldn't be read.`); }
+  }
+  return out;
+}
+function aiStatus(msg) { if (aiJob) aiJob.status = msg; const el = $("#aiStatus"); if (el) el.textContent = msg; }
+function askClaude(prompt, images, tier) {
+  aiJob.ctrl = new AbortController();
+  const opts = { signal: aiJob.ctrl.signal, modelTier: tier, cache: false, onText: ({ text }) => aiStatus(`Claude is writing… ${text.length.toLocaleString("en-GB")} characters`) };
+  if (images.length) opts.images = images;
+  return caps.sample.json(prompt, opts);
+}
+function aiError(e) {
+  const c = e && e.code;
+  return ({
+    nothing: "No readable text or images were found in those files.",
+    not_granted: "Claude wasn't allowed for this page. Reload the page to be asked again.",
+    rate_limited: "Too many requests at once. Wait a minute and try again.",
+    queue_overflow: "Too many requests at once. Wait a minute and try again.",
+    prompt_too_large: "The files are too long to send in one go. Upload fewer pages.",
+    invalid_json: "Claude's answer couldn't be read. Try again. If it keeps happening, upload fewer pages.",
+    images_unavailable: "Images can't be sent from this view. Upload PDF or Word files instead.",
+    image_rejected: "One of the images couldn't be used. Try JPEG or PNG files.",
+    refused: "Claude declined to process this content.",
+    session_expired: "Your session has expired. Reload the page and sign in again.",
+    sampling_disabled: "Claude access is turned off for this page or account.",
+  })[c] || `Something went wrong (${c || (e && e.message) || "error"}). Try again.`;
+}
+
+const BRIEF_PROMPT = `You are helping a UK further education engineering lecturer set up a BTEC assignment for marking.
+Below is an assignment brief (its extracted text, and possibly attached page images). Extract:
+- unit: the unit number as written, e.g. "Unit 9"
+- unitTitle: the unit title
+- title: the assignment title
+- aims: the learning aims, as [{"code":"A","text":"..."}]
+- tasks: the tasks the learner must complete, as [{"title":"...","text":"..."}]. Keep the essential wording, including any data, values, dimensions and tolerances given.
+- criteria: every assessment criterion, as [{"code":"A.P1","text":"..."}]. Copy codes exactly as written (e.g. "A.P1", "B.M2", "AB.D1", or "P1", "M1", "D1" in older specifications) and copy the criterion wording verbatim. Keep the order used in the brief.
+- guidance: any assessor guidance, model answers or expected values given in the brief, as one string (empty if none)
+Use an empty string or empty array for anything not in the brief. Never invent criteria.
+Reply with only JSON: {"unit":"","unitTitle":"","title":"","aims":[],"tasks":[],"criteria":[],"guidance":""}`;
+
+async function importBrief() {
+  const a = docs[view.id]; const files = pending.briefFile;
+  if (!files.length) return toast("Choose the brief file first");
+  aiJob = { kind: "brief", status: "Reading the brief…" }; render();
+  try {
+    const r = await readFiles(files, aiStatus);
+    if (!r.text.replace(/=== FILE.*===|\[.*?\]|\s/g, "").length && !r.images.length) throw { code: "nothing" };
+    const [text] = clip(r.text, (caps.maxPrompt || 262144) - 6000);
+    aiStatus("Claude is reading the brief. This usually takes under a minute…");
+    const data = await askClaude(BRIEF_PROMPT + "\n\nBRIEF" + (r.images.length ? ` (text below, plus ${r.images.length} attached page images)` : "") + ":\n<<<\n" + text + "\n>>>", r.images, "default");
+    if (!data || !Array.isArray(data.criteria)) throw { code: "invalid_json" };
+    briefPreview = { asgId: a.id, name: files.map(f => f.name).join(", "), data, text: r.text, notes: r.notes };
+    pending.briefFile = [];
+  } catch (e) { console.error(e); if (!e || e.code !== "cancelled") toast(aiError(e)); }
+  aiJob = null; render();
+}
+function applyBrief(mode) {
+  const a = docs[view.id]; const p = briefPreview; if (!p || p.asgId !== a.id) return; const d = p.data;
+  for (const k of ["unit", "unitTitle", "title"]) if (str(d[k]).trim() && !str(a[k]).trim()) a[k] = str(d[k]).trim();
+  const crit = arr(d.criteria).filter(c => c && str(c.code).trim()).map(c => ({ id: newId("c"), code: normCode(c.code), text: str(c.text).trim() }));
+  a.criteria = mode === "add" ? [...a.criteria, ...crit] : crit;
+  const tasks = arr(d.tasks).map(t => `${str(t && t.title)}\n${str(t && t.text)}`.trim()).join("\n\n");
+  a.briefName = p.name;
+  a.briefText = clip(p.text, 40000)[0];
+  a.briefTasks = clip(tasks, 15000)[0];
+  const g = str(d.guidance).trim();
+  if (g && !str(a.guide).includes(g)) a.guide = (a.guide ? a.guide + "\n\n" : "") + "From the brief: " + g;
+  briefPreview = null; persist(a); render(); toast(`Brief imported with ${crit.length} criteria`);
+}
+
+function markPrompt(a) {
+  const lv = { P: "Pass", M: "Merit", D: "Distinction" };
+  const crit = a.criteria.map(c => `- ${c.code} (${lv[levelOf(c.code)] || "level not given"}): ${c.text}`).join("\n");
+  const brief = [a.briefTasks ? "Tasks:\n" + a.briefTasks : "", a.briefText ? "Full brief text:\n" + a.briefText : ""].filter(Boolean).join("\n\n");
+  return `You are an experienced BTEC Engineering assessor at a UK further education college. You are drafting the marking of one learner's assignment for the lecturer, who is the assessor and makes the final decision.
+
+ASSIGNMENT: ${a.unit || ""} ${a.unitTitle || ""} – ${a.title || ""}
+
+BRIEF:
+<<<
+${brief || "(No brief uploaded. Judge against the criteria only.)"}
+>>>
+
+ASSESSMENT CRITERIA:
+${crit}
+
+LECTURER'S MARKING GUIDANCE (model answers, expected values, tolerances; where given, treat as authoritative):
+<<<
+${a.guide || "(none)"}
+>>>
+
+How to mark:
+1. Read the whole submission, including any attached page images (handwriting, drawings, photos, screenshots).
+2. Cross-reference every technical answer. Re-work every calculation and check the result and its units. Check definitions, values, G and M codes, tolerances, materials, processes and safety statements against correct engineering practice and the guidance above. Record each check in "accuracy".
+3. For each criterion decide "a" (achieved: every requirement is evidenced at the depth the command verb demands; describe < explain < analyse < evaluate/justify) or "n" (not yet). Missing evidence is "n". Do not award a Merit or Distinction criterion for work that only meets the Pass verb.
+4. Write to the learner in the second person, in plain UK English. Be specific and say where in the work (page, task, heading, or a short quote).
+5. For anything incorrect or missing, explain why it is wrong and what a correct answer would say.
+
+Reply with only JSON in exactly this shape:
+{"criteria":[{"code":"A.P1","outcome":"a","strengths":"what is good about the evidence and why","issues":[{"where":"page/task or short quote","problem":"what is wrong or missing, and why","shouldSay":"what a correct answer would say"}],"comment":"1-3 sentence assessor comment for this criterion"}],
+"accuracy":[{"where":"page/task or short quote","claim":"what the learner stated or calculated","verdict":"correct","explanation":"why it is right or wrong","correct":"the correct statement or value when not correct, otherwise empty"}],
+"overall":"2-4 sentences of overall feedback: strengths first, then the main improvements",
+"action":"specific actions to improve or to reach the next grade",
+"authenticity":"anything the assessor should check about authenticity (e.g. copied or AI-generated text, inconsistent style), or empty"}
+Rules: include every criterion code listed above exactly once, using the same code. "outcome" is "a" or "n". "verdict" is "correct", "incorrect" or "partly". Use an empty array when there are no issues. List up to 30 accuracy checks, most important first.`;
+}
+const reviewOf = (a, lid) => docs["r_" + a.id + "_" + lid] || null;
+function findRes(rv, c) { if (!rv || !rv.result) return null; return arr(rv.result.criteria).find(r => r && normCode(r.code) === normCode(c.code)) || null; }
+function aiComment(r) {
+  const parts = [];
+  if (str(r.comment).trim()) parts.push(str(r.comment).trim());
+  if (str(r.strengths).trim()) parts.push("What's good: " + str(r.strengths).trim());
+  for (const i of arr(r.issues)) if (i && str(i.problem).trim()) parts.push("To improve: " + (i.where ? `(${str(i.where)}) ` : "") + str(i.problem).trim() + (str(i.shouldSay).trim() ? " It should say: " + str(i.shouldSay).trim() : ""));
+  return parts.join("\n");
+}
+
+async function markWork() {
+  const a = docs[view.id]; const l = learnersOf(a).find(x => x.id === view.lid); const files = pending.workFile;
+  if (!files.length) return toast("Choose the learner's work first");
+  if (!a.criteria.length) return toast("Add the assessment criteria first");
+  aiJob = { kind: "mark", lid: l.id, status: "Reading the learner's work…" }; render();
+  try {
+    const r = await readFiles(files, aiStatus);
+    if (!r.text.replace(/=== FILE.*===|\[.*?\]|\s/g, "").length && !r.images.length) throw { code: "nothing" };
+    const head = markPrompt(a);
+    const room = (caps.maxPrompt || 262144) - enc.encode(head).length - 3000;
+    const [sub, cut] = clip(r.text, Math.max(8000, room));
+    aiStatus("Claude is marking and checking every answer. This can take one to three minutes…");
+    const data = await askClaude(head + "\n\nLEARNER SUBMISSION" + (r.images.length ? ` (text below, plus ${r.images.length} attached page images)` : "") + ":\n<<<\n" + sub + "\n>>>\n\nReply with only the JSON described above.", r.images, "complex");
+    if (!data || !Array.isArray(data.criteria)) throw { code: "invalid_json" };
+    persist({ id: "r_" + a.id + "_" + l.id, kind: "review", asg: a.id, lid: l.id, at: new Date().toISOString(), files: files.map(f => f.name),
+      notes: [...r.notes, ...(cut ? ["The work was too long to send in full, so the end was cut off."] : [])], result: data });
+    if (view.lid === l.id) pending.workFile = [];
+  } catch (e) { console.error(e); if (!e || e.code !== "cancelled") toast(aiError(e)); }
+  aiJob = null; render();
+}
+
+/* ----- Claude panels ----- */
+function filePicker(id, disabled) {
+  const files = pending[id];
+  return `<div class="drop"><input type="file" id="${id}" multiple accept="${ACCEPT}" ${disabled ? "disabled" : ""} aria-label="Choose files">
+    ${files.length ? `<ul class="files">${files.map(f => `<li>${esc(f.name)} <span class="muted">${Math.max(1, Math.round(f.size / 1024))} KB</span></li>`).join("")}</ul>` : `<span class="small muted">PDF, Word (.docx), text, or photos of pages. You can choose several files.</span>`}</div>`;
+}
+function jobStatus() { return `<span class="spin" aria-hidden="true"></span><span id="aiStatus" class="small" role="status">${esc(aiJob.status || "")}</span><button class="btn ghost" data-act="stopAI">Stop</button>`; }
+function noClaude(what) { return window.claude ? `Claude isn't available in this view, so ${what} by hand.` : `This works in the published claude.ai version of the app. In a file opened from your computer, ${what} by hand.`; }
+
+function briefPanel(a) {
+  if (!caps.sample) return `<div class="panel"><h2>Import from a brief</h2><p class="small muted">${noClaude("enter the details below")}</p></div>`;
+  const busy = aiJob && aiJob.kind === "brief";
+  const p = briefPreview && briefPreview.asgId === a.id ? briefPreview : null;
+  return `<div class="panel">
+    <div class="row between"><h2>Import from a brief</h2>${a.briefName ? `<span class="small muted">Brief on file: ${esc(a.briefName)}</span>` : ""}</div>
+    <p class="small muted">Upload the assignment brief. Claude reads it and fills in the unit, title and every criterion. The brief is kept so Claude can refer to the tasks when marking.</p>
+    ${filePicker("briefFile", !!aiJob)}
+    <div class="row"><button class="btn primary" data-act="importBrief" ${aiJob || !pending.briefFile.length ? "disabled" : ""}>Read the brief</button>${busy ? jobStatus() : ""}</div>
+    ${p ? `<div class="preview stack">
+      <h3>Found in ${esc(p.name)}</h3>
+      ${p.notes.length ? `<p class="note small">${p.notes.map(esc).join("<br>")}</p>` : ""}
+      <p class="small">${esc([str(p.data.unit), str(p.data.unitTitle)].filter(Boolean).join(" · ") || "No unit found")}<br><b>${esc(str(p.data.title) || "No title found")}</b></p>
+      <ul class="legend">${arr(p.data.criteria).map(c => `<li><code class="lv-${levelOf(str(c && c.code))}">${esc(str(c && c.code))}</code><span>${esc(str(c && c.text))}</span></li>`).join("") || "<li>No criteria found.</li>"}</ul>
+      ${str(p.data.guidance).trim() ? `<p class="small"><b>Assessor guidance found:</b> ${esc(p.data.guidance)}</p>` : ""}
+      <div class="row">${a.criteria.length
+        ? `<button class="btn primary" data-act="applyBrief" data-mode="replace" data-confirm="Tap again to replace">Replace my criteria</button><button class="btn" data-act="applyBrief" data-mode="add">Add to my criteria</button>`
+        : `<button class="btn primary" data-act="applyBrief" data-mode="replace">Use these details</button>`}
+        <button class="btn ghost" data-act="discardBrief">Discard</button></div>
+      <p class="small muted">Check the criteria against the unit specification before marking.</p></div>` : ""}
+  </div>`;
+}
+
+function aiPanel(a, l, mk) {
+  if (!caps.sample) return `<div class="panel"><h2>Mark with Claude</h2><p class="small muted">${noClaude("mark the criteria below")}</p></div>`;
+  const busy = aiJob && aiJob.kind === "mark" && aiJob.lid === l.id; const rv = reviewOf(a, l.id);
+  return `<div class="panel">
+    <div class="row between"><h2>Mark with Claude</h2>${rv ? `<span class="small muted">Last run ${esc(new Date(rv.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }))} on ${esc(arr(rv.files).join(", "))}</span>` : ""}</div>
+    <p class="small muted">Upload ${esc(l.name)}'s work. Claude checks every answer against the brief, the criteria and your marking guidance, then suggests an outcome and comments for each criterion. Nothing changes in the mark book until you accept it.</p>
+    ${a.briefName || a.guide ? "" : `<p class="note small">Tip: import the brief and add marking guidance on the Details &amp; criteria tab so Claude can check answers against them.</p>`}
+    ${filePicker("workFile", !!aiJob)}
+    <div class="row"><button class="btn primary" data-act="markWork" ${aiJob || !pending.workFile.length ? "disabled" : ""}>${rv ? "Mark again" : "Mark this work"}</button>
+      ${busy ? jobStatus() : aiJob ? `<span class="small muted">Claude is busy with another job.</span>` : ""}</div>
+    ${rv ? reviewHtml(a, rv, mk) : ""}
+  </div>`;
+}
+
+function reviewHtml(a, rv, mk) {
+  const res = rv.result || {};
+  const rows = a.criteria.map(c => {
+    const r = findRes(rv, c);
+    if (!r) return `<div class="ai-crit"><div><span class="code lv-${levelOf(c.code)}">${esc(c.code)}</span> <span class="small muted">No suggestion for this criterion.</span></div></div>`;
+    const sug = r.outcome === "a" ? "a" : "n"; const used = (mk.c[c.id] || "") === sug && (mk.cc[c.id] || "") === aiComment(r);
+    return `<div class="ai-crit">
+      <div class="row between"><div><span class="code lv-${levelOf(c.code)}">${esc(c.code)}</span><span class="sug ${sug}">${sug === "a" ? "Suggest: Achieved" : "Suggest: Not yet"}</span></div>
+        <button class="btn" data-act="acceptAI" data-cid="${c.id}" ${used ? "disabled" : ""}>${used ? "Used" : "Use this"}</button></div>
+      ${str(r.comment).trim() ? `<p>${esc(r.comment)}</p>` : ""}
+      ${str(r.strengths).trim() ? `<p class="good"><b>What's good:</b> ${esc(r.strengths)}</p>` : ""}
+      ${arr(r.issues).length ? `<ul class="issues">${arr(r.issues).map(i => `<li>${i && i.where ? `<span class="where">${esc(i.where)}</span><br>` : ""}${esc(i && i.problem)}${i && str(i.shouldSay).trim() ? `<div class="should"><b>It should say:</b> ${esc(i.shouldSay)}</div>` : ""}</li>`).join("")}</ul>` : ""}
+    </div>`;
+  }).join("");
+  const acc = arr(res.accuracy).filter(Boolean);
+  const verdict = v => ["correct", "partly"].includes(v) ? v : "incorrect";
+  const wrong = acc.filter(x => verdict(x.verdict) !== "correct").length;
+  return `
+    ${arr(rv.notes).length ? `<p class="note small">${arr(rv.notes).map(esc).join("<br>")}</p>` : ""}
+    ${str(res.authenticity).trim() ? `<p class="warn small"><b>Check authenticity:</b> ${esc(res.authenticity)}</p>` : ""}
+    <div class="row between"><h3>Suggested outcomes</h3><button class="btn primary" data-act="acceptAllAI" data-confirm="Tap again: replaces outcomes, comments and feedback">Accept all suggestions</button></div>
+    <div class="ai-list">${rows}</div>
+    ${acc.length ? `<details ${wrong ? "open" : ""}><summary><b>Answer checks</b> <span class="small muted">${acc.length} checked · ${wrong} need correcting</span></summary>
+      <div class="scroll" style="margin-top:10px"><table class="acc"><thead><tr><th>Result</th><th>What the learner said</th><th>Why</th><th>Correct answer</th></tr></thead><tbody>
+      ${acc.map(x => { const v = verdict(x.verdict); return `<tr><td><span class="v ${v}">${v === "correct" ? "Correct" : v === "partly" ? "Partly" : "Incorrect"}</span></td><td>${x.where ? `<span class="where">${esc(x.where)}</span><br>` : ""}${esc(x.claim)}</td><td>${esc(x.explanation)}</td><td>${esc(x.correct)}</td></tr>`; }).join("")}
+      </tbody></table></div></details>` : ""}
+    ${str(res.overall).trim() || str(res.action).trim() ? `<div class="stack"><h3>Suggested feedback</h3>${str(res.overall).trim() ? `<p style="margin:0">${esc(res.overall)}</p>` : ""}${str(res.action).trim() ? `<p style="margin:0"><b>Action to improve:</b> ${esc(res.action)}</p>` : ""}<div><button class="btn" data-act="acceptFbAI">Use as feedback</button></div></div>` : ""}
+    <p class="small muted">Claude can make mistakes. You are the assessor, so check the work and these suggestions before accepting them.</p>`;
 }
 
 /* ---------- example ---------- */
@@ -672,8 +1006,9 @@ async function boot() {
   if (!backend) {
     if (window.claude && typeof window.claude.use === "function") {
       try {
-        const [db, user, dl] = await Promise.all([window.claude.use("db"), window.claude.use("user"), window.claude.use("downloads")]);
-        caps.downloads = dl;
+        const [db, user, dl, sm] = await Promise.all([window.claude.use("db"), window.claude.use("user"), window.claude.use("downloads"), window.claude.use("sample")]);
+        caps.downloads = dl; caps.sample = sm;
+        if (sm) { try { const lim = await sm.limits(); caps.imgLimits = lim.images || null; caps.maxPrompt = lim.maxPromptBytes || 262144; } catch (e) { /* text only */ } }
         const uid = db && user ? await user.id() : null;
         if (uid) backend = cloudBackend(db, uid);
       } catch (e) { console.error(e); }

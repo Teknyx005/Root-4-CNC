@@ -8,6 +8,12 @@ A single-page app for marking BTEC assignments against Pass, Merit and Distincti
   Pass = all P achieved, Merit = all P + M, Distinction = all P + M + D. Retakes are capped at Pass.
 - **Learner feedback**: per-criterion comments, comment bank, overall feedback and action to improve, then
   download an assessment record (.html, printable) or copy the feedback text.
+- **Import from a brief** (published version): upload the brief (PDF, Word, text or photos) and Claude fills in the unit,
+  title and criteria for you to check. The brief is kept for marking.
+- **Mark with Claude** (published version): upload a learner's work. Claude re-works calculations and checks every answer
+  against the brief, criteria and your marking guidance, then suggests an outcome per criterion with what's good, what's
+  wrong and what it should say, plus answer checks, overall feedback and authenticity flags. Nothing is applied until you
+  accept it; the assessor makes the decision.
 - **Exports**: CSV of the grid per assignment, and a full JSON backup / restore.
 
 ## Using it
