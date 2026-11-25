@@ -1,0 +1,687 @@
+<title>BTEC Marker</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: a workshop mark book. Slim top bar, one working column, the marking grid is the hero. */
+:root {
+  --bg: #eef2f4; --surface: #ffffff; --surface-2: #f6f8f9; --ink: #16212a; --muted: #566773; --line: #d5dde2;
+  --accent: #0d6a87; --accent-soft: #dceef4; --on-accent: #ffffff;
+  --g-u: #b3392f; --g-u-soft: #f8e3e1; --g-p: #3554a5; --g-p-soft: #e2e8f7;
+  --g-m: #9a5c00; --g-m-soft: #f7ead4; --g-d: #22744a; --g-d-soft: #dcf0e4;
+  --f-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --r: 6px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f151a; --surface: #161f26; --surface-2: #1b252d; --ink: #e2e9ee; --muted: #93a4b0; --line: #2a3843;
+  --accent: #52b4d3; --accent-soft: #173643; --on-accent: #06212b;
+  --g-u: #f0857b; --g-u-soft: #3a1f1d; --g-p: #93abf0; --g-p-soft: #1e2a47;
+  --g-m: #e8ac52; --g-m-soft: #3a2a12; --g-d: #72cf98; --g-d-soft: #163323; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f151a; --surface: #161f26; --surface-2: #1b252d; --ink: #e2e9ee; --muted: #93a4b0; --line: #2a3843;
+  --accent: #52b4d3; --accent-soft: #173643; --on-accent: #06212b;
+  --g-u: #f0857b; --g-u-soft: #3a1f1d; --g-p: #93abf0; --g-p-soft: #1e2a47;
+  --g-m: #e8ac52; --g-m-soft: #3a2a12; --g-d: #72cf98; --g-d-soft: #163323; color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--f-body); margin: 0 }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface) }
+button, input, select, textarea { font: inherit; color: inherit }
+h1, h2, h3 { font-family: var(--f-display); line-height: 1.2; text-wrap: balance; margin: 0 }
+h1 { font-size: 1.6rem } h2 { font-size: 1.25rem } h3 { font-size: 1.05rem }
+.wrap { max-width: 1120px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)) }
+
+.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line) }
+.top .wrap { display: flex; align-items: center; gap: 12px; padding-block: 10px; flex-wrap: wrap }
+.brand { font-family: var(--f-display); font-weight: 700; font-size: 1.1rem; letter-spacing: .01em; background: none; border: 0; padding: 0; cursor: pointer; display: flex; align-items: center; gap: 8px }
+.brand .mk { font-family: var(--f-mono); font-size: .72rem; background: var(--ink); color: var(--surface); padding: 2px 6px; border-radius: 3px; letter-spacing: .04em }
+.nav { display: flex; gap: 4px; flex-wrap: wrap; margin-left: auto }
+.nav button { background: none; border: 0; padding: 6px 10px; border-radius: var(--r); cursor: pointer; color: var(--muted); font-weight: 500 }
+.nav button[aria-current="page"] { background: var(--accent-soft); color: var(--accent) }
+.save { font-size: .78rem; color: var(--muted); display: flex; align-items: center; gap: 6px; width: 100% }
+.save .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--g-d) }
+.save[data-s="saving"] .dot { background: var(--g-m) } .save[data-s="error"] .dot { background: var(--g-u) } .save[data-s="local"] .dot { background: var(--g-m) }
+
+main .wrap { padding-block: 20px 64px; display: grid; gap: 20px }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
+.between { justify-content: space-between }
+.stack { display: grid; gap: 12px }
+.muted { color: var(--muted) }
+.small { font-size: .85rem }
+.eyebrow { font-family: var(--f-mono); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px; display: grid; gap: 14px; min-width: 0 }
+
+.btn { border: 1px solid var(--line); background: var(--surface); padding: 8px 14px; border-radius: var(--r); cursor: pointer; font-weight: 500; white-space: nowrap }
+.btn:hover { border-color: var(--accent) }
+.btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent) }
+.btn.ghost { background: none; border-color: transparent; color: var(--accent); padding-inline: 8px }
+.btn.danger { color: var(--g-u) }
+.btn[data-armed="1"] { background: var(--g-u); color: var(--surface); border-color: var(--g-u) }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+
+label.f { display: grid; gap: 4px; font-size: .82rem; color: var(--muted); font-weight: 500; min-width: 0 }
+input[type=text], input[type=date], select, textarea { width: 100%; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; color: var(--ink); font-size: .95rem }
+textarea { resize: vertical; min-height: 76px; line-height: 1.45 }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px }
+
+/* Assignment cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px }
+.card { text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; cursor: pointer; display: grid; gap: 10px; align-content: start }
+.card:hover { border-color: var(--accent) }
+.card .unit { font-family: var(--f-mono); font-size: .75rem; color: var(--accent); letter-spacing: .04em }
+.bar { height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; display: flex }
+.bar i { display: block; height: 100% }
+.dist { display: flex; gap: 6px; flex-wrap: wrap }
+
+/* Grade chips */
+.g { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 24px; padding: 0 7px; border-radius: 4px; font: 600 .78rem var(--f-mono); letter-spacing: .02em; white-space: nowrap }
+.g.U { background: var(--g-u-soft); color: var(--g-u) } .g.P { background: var(--g-p-soft); color: var(--g-p) }
+.g.M { background: var(--g-m-soft); color: var(--g-m) } .g.D { background: var(--g-d-soft); color: var(--g-d) }
+.g.none { background: var(--surface-2); color: var(--muted) }
+.lv-P { color: var(--g-p) } .lv-M { color: var(--g-m) } .lv-D { color: var(--g-d) }
+.att { font: 600 .66rem var(--f-mono); text-transform: uppercase; letter-spacing: .06em; padding: 1px 5px; border-radius: 3px; border: 1px solid currentColor }
+.att.resub { color: var(--g-m) } .att.retake { color: var(--g-u) }
+
+/* Marking grid */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto }
+.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; cursor: pointer; color: var(--muted); font-weight: 500; white-space: nowrap }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent) }
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface) }
+table.mk { border-collapse: separate; border-spacing: 0; width: 100%; font-variant-numeric: tabular-nums }
+table.mk th, table.mk td { border-bottom: 1px solid var(--line); padding: 6px; text-align: center; vertical-align: middle }
+table.mk tr:last-child td { border-bottom: 0 }
+table.mk thead th { font: 600 .78rem var(--f-mono); background: var(--surface-2); position: sticky; top: 0 }
+table.mk .name { text-align: left; position: sticky; left: 0; background: var(--surface); z-index: 1; min-width: 150px; max-width: 220px; border-right: 1px solid var(--line) }
+table.mk thead .name { background: var(--surface-2); z-index: 2 }
+.lname { background: none; border: 0; padding: 4px 0; cursor: pointer; font-weight: 500; text-align: left; color: var(--ink); display: grid; gap: 2px }
+.lname:hover span:first-child { color: var(--accent); text-decoration: underline }
+.cell { width: 40px; height: 36px; border-radius: var(--r); border: 1px dashed var(--line); background: none; cursor: pointer; font: 600 1rem var(--f-mono); color: var(--muted) }
+.cell[data-v="a"] { background: var(--g-d-soft); color: var(--g-d); border: 1px solid var(--g-d) }
+.cell[data-v="n"] { background: var(--g-u-soft); color: var(--g-u); border: 1px solid var(--g-u) }
+.legend { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none }
+.legend li { display: grid; grid-template-columns: 64px 1fr; gap: 10px; font-size: .9rem }
+.legend code, .code { font: 600 .82rem var(--f-mono) }
+.keys { display: flex; gap: 14px; flex-wrap: wrap; font-size: .82rem; color: var(--muted) }
+.keys span { display: inline-flex; align-items: center; gap: 6px }
+.keys .cell { width: 24px; height: 22px; font-size: .75rem; cursor: default }
+
+/* Criteria editor */
+.crit-row { display: grid; grid-template-columns: 96px 1fr auto; gap: 8px; align-items: start }
+.crit-row input { font-family: var(--f-mono) }
+.crit-row textarea { min-height: 42px }
+
+/* Learner feedback */
+.fb-crit { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line) }
+.fb-crit:first-child { border-top: 0; padding-top: 0 }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden }
+.seg button { background: var(--surface); border: 0; padding: 5px 10px; cursor: pointer; font-size: .82rem; color: var(--muted) }
+.seg button + button { border-left: 1px solid var(--line) }
+.seg button[aria-pressed="true"][data-v="a"] { background: var(--g-d-soft); color: var(--g-d); font-weight: 600 }
+.seg button[aria-pressed="true"][data-v="n"] { background: var(--g-u-soft); color: var(--g-u); font-weight: 600 }
+.seg button[aria-pressed="true"][data-v=""] { background: var(--surface-2); color: var(--ink) }
+.bank-pick { max-width: 260px; font-size: .85rem; padding: 5px 8px }
+.learner-head { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between }
+
+.list { display: grid; gap: 8px }
+.li { display: flex; gap: 8px; align-items: center }
+.li input { flex: 1; min-width: 0 }
+.empty { text-align: center; padding: 40px 18px; display: grid; gap: 12px; justify-items: center }
+.empty p { max-width: 52ch; margin: 0 }
+.note { background: var(--accent-soft); border-radius: var(--r); padding: 10px 12px; font-size: .88rem }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--surface); padding: 10px 16px; border-radius: var(--r); font-size: .9rem; z-index: 20; max-width: calc(100% - 32px) }
+@media (max-width: 560px) {
+  .crit-row { grid-template-columns: 74px 1fr; } .crit-row .btn { grid-column: 2; justify-self: end }
+  table.mk .name { min-width: 120px }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }
+</style>
+
+<header class="top"><div class="wrap">
+  <button class="brand" data-act="go" data-view="home"><span class="mk">BTEC</span> Marker</button>
+  <nav class="nav" id="nav"></nav>
+  <div class="save" id="save" data-s="ok"><span class="dot"></span><span id="saveText">Loading…</span></div>
+</div></header>
+<main><div class="wrap" id="app"><div class="panel empty"><p class="muted">Loading your mark book…</p></div></div></main>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+"use strict";
+/* ---------- helpers ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const newId = p => p + "_" + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
+const clone = o => JSON.parse(JSON.stringify(o));
+const today = () => new Date().toISOString().slice(0, 10);
+const fmtDate = d => d ? new Date(d + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+let toastT;
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 3200); }
+
+/* ---------- BTEC rules ---------- */
+// Level comes from the last P/M/D + number in the code: "A.P1", "B.M2", "AB.D1", "P3".
+const levelOf = code => { const m = String(code || "").match(/([PMD])\s*\d+\s*$/i); return m ? m[1].toUpperCase() : ""; };
+// Learning aims come from the letters before the dot. "AB.D1" counts towards aims A and B.
+const aimsOf = code => { const m = String(code || "").match(/^\s*([A-Z]+)\s*\./i); return m ? m[1].toUpperCase().split("") : ["*"]; };
+const ORDER = { "": -1, U: 0, P: 1, M: 2, D: 3 };
+
+function aimGrades(asg, mk) {
+  const aims = {};
+  for (const c of asg.criteria) {
+    const lv = levelOf(c.code); if (!lv) continue;
+    for (const a of aimsOf(c.code)) (aims[a] ||= { P: [], M: [], D: [] })[lv].push(c.id);
+  }
+  const st = id => (mk && mk.c && mk.c[id]) || "";
+  const all = ids => ids.every(id => st(id) === "a");
+  const out = {};
+  for (const a of Object.keys(aims).sort()) {
+    const L = aims[a];
+    const touched = [...L.P, ...L.M, ...L.D].some(id => st(id));
+    let g = "";
+    if (touched) {
+      g = "U";
+      if (all(L.P)) { g = "P"; if (L.M.length && all(L.M)) { g = "M"; if (L.D.length && all(L.D)) g = "D"; } }
+      if (mk.attempt === "retake" && g !== "U") g = "P"; // retakes are capped at Pass
+    }
+    out[a] = g;
+  }
+  return out;
+}
+const lowestGrade = grades => { const v = Object.values(grades); if (!v.length || v.some(g => !g)) return ""; return v.reduce((lo, g) => ORDER[g] < ORDER[lo] ? g : lo, "D"); };
+const gradeWord = g => ({ U: "Not yet achieved", P: "Pass", M: "Merit", D: "Distinction" }[g] || "Not marked");
+const chip = (g, label) => `<span class="g ${g || "none"}" title="${esc(gradeWord(g))}">${esc(label ?? (g || "–"))}</span>`;
+function gradeChips(grades) {
+  const keys = Object.keys(grades);
+  if (!keys.length) return chip("", "–");
+  if (keys.length === 1) return chip(grades[keys[0]]);
+  return keys.map(a => chip(grades[a], a + " " + (grades[a] || "–"))).join(" ");
+}
+
+/* ---------- storage ---------- */
+let docs = {};          // id -> document
+let backend = null;     // {mode, loadAll, put, remove}
+const caps = { downloads: null };
+let loadFailed = false;
+
+function localBackend() {
+  const KEY = "btecMarker.v1";
+  let mem = {};
+  return {
+    mode: "local",
+    async loadAll() { try { mem = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { mem = {}; } return clone(mem); },
+    async put(id, d) { mem[id] = d; localStorage.setItem(KEY, JSON.stringify(mem)); },
+    async remove(id) { delete mem[id]; localStorage.setItem(KEY, JSON.stringify(mem)); },
+  };
+}
+function cloudBackend(db, uid) {
+  const col = db.collection("data/users/" + uid);  // private to this person
+  return {
+    mode: "cloud",
+    async loadAll() { const snap = await col.get(); const out = {}; snap.docs.forEach(d => { if (d.exists) out[d.id] = clone(d.data()); }); return out; },
+    async put(id, d) { await col.doc(id).set(d); },
+    async remove(id) { await col.doc(id).delete(); },
+  };
+}
+const timers = {}, inflight = {}, dirty = {};
+let failed = false;
+function setSave() {
+  const el = $("#save"), tx = $("#saveText");
+  const busy = Object.keys(dirty).length || Object.values(inflight).some(Boolean);
+  if (loadFailed) { el.dataset.s = "error"; tx.textContent = "Couldn't load your saved marks"; return; }
+  if (failed) { el.dataset.s = "error"; tx.textContent = "Last change didn't save. Check your connection; it will retry on your next edit."; return; }
+  if (busy) { el.dataset.s = "saving"; tx.textContent = "Saving…"; return; }
+  if (backend?.mode === "cloud") { el.dataset.s = "ok"; tx.textContent = "Saved to your Claude account (private to you)"; }
+  else { el.dataset.s = "local"; tx.textContent = "Saved in this browser only. Download a backup regularly."; }
+}
+function persist(doc) {
+  doc.updated = Date.now();
+  docs[doc.id] = doc; dirty[doc.id] = true; setSave();
+  clearTimeout(timers[doc.id]); timers[doc.id] = setTimeout(() => flush(doc.id), 600);
+}
+async function flush(id) {
+  if (inflight[id]) return;            // one write at a time per document
+  if (!dirty[id]) return;
+  delete dirty[id]; inflight[id] = true; setSave();
+  try {
+    const d = docs[id];
+    if (d) {
+      const body = clone(d);
+      if (JSON.stringify(body).length > 240000) toast("This assignment is getting very large. Consider splitting the group.");
+      await backend.put(id, body);
+    }
+    failed = false;
+  } catch (e) { failed = true; dirty[id] = true; console.error(e); }
+  inflight[id] = false; setSave();
+  if (dirty[id] && !failed) flush(id);
+}
+async function removeDoc(id) {
+  delete docs[id]; delete dirty[id]; clearTimeout(timers[id]);
+  try { await backend.remove(id); } catch (e) { failed = true; setSave(); }
+}
+
+/* ---------- model ---------- */
+const groups = () => Object.values(docs).filter(d => d.kind === "group").sort((a, b) => a.name.localeCompare(b.name));
+const assignments = () => Object.values(docs).filter(d => d.kind === "assignment").sort((a, b) => (b.updated || 0) - (a.updated || 0));
+function settings() { return docs.settings || { id: "settings", kind: "settings", assessor: "", centre: "", bank: DEFAULT_BANK.slice() }; }
+const DEFAULT_BANK = [
+  "Clear, accurate explanation supported by relevant technical terms.",
+  "Good use of annotated photographs as evidence of practical work.",
+  "Explanation is descriptive. Explain why, not just what, to meet this criterion.",
+  "Analysis needs to show the links between cause and effect.",
+  "Evaluation should weigh up strengths and weaknesses and reach a justified conclusion.",
+  "Include the measured dimensions and compare them to the drawing tolerances.",
+  "Reference the relevant safety regulations and risk assessment.",
+  "Observation record confirms safe and competent working.",
+  "Evidence is missing for this criterion.",
+  "Check spelling and technical vocabulary before submitting.",
+];
+function groupOf(asg) { return docs[asg.groupId] || null; }
+function learnersOf(asg) { return groupOf(asg)?.learners || []; }
+function markOf(asg, lid) { asg.marks ||= {}; return (asg.marks[lid] ||= { c: {}, cc: {}, attempt: "first", fb: "", ff: "", sub: "", ass: "" }); }
+function stats(asg) {
+  const ls = learnersOf(asg); const dist = { U: 0, P: 0, M: 0, D: 0 }; let marked = 0;
+  for (const l of ls) { const g = lowestGrade(aimGrades(asg, asg.marks?.[l.id])); if (g) { marked++; dist[g]++; } }
+  return { total: ls.length, marked, dist };
+}
+
+/* ---------- view state ---------- */
+let view = { name: "home" };
+let restorePreview = null;
+function go(v) { view = v; render(); window.scrollTo(0, 0); }
+
+/* ---------- render ---------- */
+function render() {
+  const nav = [["home", "Assignments"], ["groups", "Groups"], ["bank", "Comment bank"], ["backup", "Backup"]];
+  const cur = { assignment: "home", learner: "home", group: "groups" }[view.name] || view.name;
+  $("#nav").innerHTML = nav.map(([n, l]) => `<button data-act="go" data-view="${n}" ${cur === n ? 'aria-current="page"' : ""}>${l}</button>`).join("");
+  const app = $("#app");
+  if (loadFailed) { app.innerHTML = `<div class="panel empty"><h2>Your saved marks couldn't be reached</h2><p class="muted">Nothing has been changed. Check your connection and try again.</p><button class="btn primary" data-act="retryLoad">Try again</button></div>`; return; }
+  const fn = { home: vHome, assignment: vAssignment, learner: vLearner, groups: vGroups, group: vGroup, bank: vBank, backup: vBackup }[view.name] || vHome;
+  app.innerHTML = fn();
+  setSave();
+}
+
+function vHome() {
+  const list = assignments();
+  if (!list.length) return `
+    <div class="panel empty">
+      <span class="eyebrow">Mark book is empty</span>
+      <h1>Start marking BTEC assignments</h1>
+      <p class="muted">Add a group of learners, set up an assignment with its Pass, Merit and Distinction criteria, then tick criteria off in the grid. Grades are worked out for each learning aim, and each learner gets a feedback record you can download.</p>
+      <div class="row" style="justify-content:center">
+        <button class="btn primary" data-act="newAssignment">New assignment</button>
+        <button class="btn" data-act="loadExample">Load an example to try it</button>
+      </div>
+    </div>`;
+  return `
+    <div class="row between"><div><span class="eyebrow">Mark book</span><h1>Assignments</h1></div>
+      <button class="btn primary" data-act="newAssignment">New assignment</button></div>
+    <div class="cards">${list.map(a => {
+      const s = stats(a), g = groupOf(a);
+      const seg = k => s.total ? (s.dist[k] / s.total * 100) : 0;
+      return `<button class="card" data-act="openAssignment" data-id="${a.id}">
+        <span class="unit">${esc(a.unit || "Unit –")}${a.unitTitle ? " · " + esc(a.unitTitle) : ""}</span>
+        <h3>${esc(a.title || "Untitled assignment")}</h3>
+        <span class="small muted">${g ? esc(g.name) : "No group chosen"}${a.due ? " · due " + fmtDate(a.due) : ""}</span>
+        <div class="bar" aria-hidden="true"><i style="width:${seg("D")}%;background:var(--g-d)"></i><i style="width:${seg("M")}%;background:var(--g-m)"></i><i style="width:${seg("P")}%;background:var(--g-p)"></i><i style="width:${seg("U")}%;background:var(--g-u)"></i></div>
+        <div class="row between small"><span class="muted">${s.marked} of ${s.total} marked</span>
+          <span class="dist">${["D", "M", "P", "U"].filter(k => s.dist[k]).map(k => chip(k, k + " " + s.dist[k])).join("")}</span></div>
+      </button>`; }).join("")}</div>
+    <p class="small muted">The bar and counts use each learner's lowest learning-aim grade.</p>`;
+}
+
+function vAssignment() {
+  const a = docs[view.id]; if (!a) return vHome();
+  const tab = view.tab || (a.criteria.length && a.groupId ? "grid" : "details");
+  return `
+    <div class="stack">
+      <div class="row between">
+        <div><span class="eyebrow">${esc(a.unit || "Unit –")}${a.unitTitle ? " · " + esc(a.unitTitle) : ""}</span><h1>${esc(a.title || "Untitled assignment")}</h1></div>
+        <button class="btn ghost" data-act="go" data-view="home">← All assignments</button>
+      </div>
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected="${tab === "grid"}" data-act="tab" data-tab="grid">Marking grid</button>
+        <button role="tab" aria-selected="${tab === "details"}" data-act="tab" data-tab="details">Details &amp; criteria</button>
+      </div>
+    </div>
+    ${tab === "grid" ? gridTab(a) : detailsTab(a)}`;
+}
+
+function gridTab(a) {
+  const ls = learnersOf(a);
+  if (!a.criteria.length || !ls.length) return `<div class="panel empty"><p>${!a.criteria.length ? "Add the assessment criteria first." : "Choose a group of learners for this assignment."}</p><button class="btn primary" data-act="tab" data-tab="details">Go to details &amp; criteria</button></div>`;
+  const s = stats(a);
+  return `
+    <div class="row between">
+      <div class="keys"><span><span class="cell" data-v="a">✓</span>Achieved</span><span><span class="cell" data-v="n">✗</span>Not yet</span><span><span class="cell"></span>Not assessed</span><span>Tap a cell to change it. Tap a name for feedback.</span></div>
+      <div class="row"><span class="small muted">${s.marked}/${s.total} marked</span><button class="btn" data-act="csv">Export CSV</button></div>
+    </div>
+    <div class="scroll"><table class="mk">
+      <thead><tr><th class="name">Learner</th>${a.criteria.map(c => `<th class="lv-${levelOf(c.code)}" title="${esc(c.text)}">${esc(c.code)}</th>`).join("")}<th>Grade</th></tr></thead>
+      <tbody>${ls.map(l => {
+        const mk = a.marks?.[l.id];
+        return `<tr><td class="name"><button class="lname" data-act="openLearner" data-lid="${l.id}"><span>${esc(l.name)}</span>
+          ${mk && mk.attempt !== "first" ? `<span><span class="att ${mk.attempt}">${mk.attempt === "resub" ? "Resubmission" : "Retake"}</span></span>` : ""}</button></td>
+          ${a.criteria.map(c => { const v = mk?.c?.[c.id] || ""; return `<td><button class="cell" data-act="cycle" data-lid="${l.id}" data-cid="${c.id}" data-v="${v}" aria-label="${esc(l.name + " " + c.code + ": " + (v === "a" ? "achieved" : v === "n" ? "not yet achieved" : "not assessed"))}">${v === "a" ? "✓" : v === "n" ? "✗" : ""}</button></td>`; }).join("")}
+          <td style="white-space:nowrap">${gradeChips(aimGrades(a, mk))}</td></tr>`; }).join("")}
+      </tbody></table></div>
+    <div class="panel"><h3>Criteria</h3><ul class="legend">${a.criteria.map(c => `<li><code class="lv-${levelOf(c.code)}">${esc(c.code)}</code><span>${esc(c.text)}</span></li>`).join("")}</ul>
+      <p class="small muted">A learning aim is Pass when all its P criteria are achieved, Merit when all P and M are achieved, and Distinction when all P, M and D are achieved. Retakes are capped at Pass. Check this against your unit specification and centre policy.</p></div>`;
+}
+
+function detailsTab(a) {
+  const gs = groups();
+  return `
+    <div class="panel">
+      <h2>Assignment details</h2>
+      <div class="grid2">
+        <label class="f">Unit number<input type="text" id="f-unit" data-bind="asg:unit" value="${esc(a.unit)}" placeholder="e.g. Unit 9"></label>
+        <label class="f">Unit title<input type="text" id="f-unitTitle" data-bind="asg:unitTitle" value="${esc(a.unitTitle)}" placeholder="e.g. Computer Aided Manufacturing"></label>
+        <label class="f" style="grid-column:1/-1">Assignment title<input type="text" id="f-title" data-bind="asg:title" value="${esc(a.title)}"></label>
+        <label class="f">Group<select id="f-group" data-bind="asg:groupId" data-rerender="1"><option value="">Choose a group…</option>${gs.map(g => `<option value="${g.id}" ${g.id === a.groupId ? "selected" : ""}>${esc(g.name)} (${g.learners.length})</option>`).join("")}</select></label>
+        <label class="f">Assessor<input type="text" id="f-assessor" data-bind="asg:assessor" value="${esc(a.assessor)}"></label>
+        <label class="f">Issue date<input type="date" id="f-issued" data-bind="asg:issued" value="${esc(a.issued)}"></label>
+        <label class="f">Hand-in deadline<input type="date" id="f-due" data-bind="asg:due" value="${esc(a.due)}"></label>
+      </div>
+      ${!gs.length ? `<p class="note">You don't have any groups yet. <button class="btn ghost" data-act="newGroup">Create a group</button></p>` : ""}
+    </div>
+    <div class="panel">
+      <div class="row between"><h2>Assessment criteria</h2><button class="btn" data-act="addCrit">Add criterion</button></div>
+      <p class="small muted">Use the codes from the unit specification, such as A.P1, B.M2 or AB.D1. The letters before the dot set the learning aim and the P, M or D sets the grade level.</p>
+      <div class="list">${a.criteria.map(c => `
+        <div class="crit-row">
+          <input type="text" id="c-code-${c.id}" data-bind="crit:${c.id}:code" value="${esc(c.code)}" placeholder="A.P1" aria-label="Criterion code">
+          <textarea id="c-text-${c.id}" data-bind="crit:${c.id}:text" rows="2" aria-label="Criterion description" placeholder="Criterion wording from the specification">${esc(c.text)}</textarea>
+          <button class="btn danger" data-act="delCrit" data-cid="${c.id}" data-confirm="Remove?">Remove</button>
+        </div>`).join("") || `<p class="muted small">No criteria yet.</p>`}</div>
+      <details><summary class="small" style="cursor:pointer">Paste several criteria at once</summary>
+        <div class="stack" style="margin-top:10px">
+          <textarea id="pasteCrit" placeholder="One per line, code first:&#10;A.P1 Explain the …&#10;A.M1 Analyse the …&#10;AB.D1 Evaluate the …"></textarea>
+          <div><button class="btn" data-act="pasteCrit">Add these criteria</button></div>
+        </div></details>
+    </div>
+    <div class="panel"><div class="row between"><span class="small muted">Deleting removes the assignment and all its marks and feedback.</span>
+      <button class="btn danger" data-act="delAssignment" data-confirm="Tap again to delete">Delete assignment</button></div></div>`;
+}
+
+function vLearner() {
+  const a = docs[view.id]; if (!a) return vHome();
+  const ls = learnersOf(a); const idx = ls.findIndex(l => l.id === view.lid); const l = ls[idx]; if (!l) return vAssignment();
+  const mk = markOf(a, l.id); const grades = aimGrades(a, mk); const bank = settings().bank;
+  const bankSel = target => bank.length ? `<select class="bank-pick" data-act-change="bank" data-target="${target}" aria-label="Insert from comment bank"><option value="">Insert from comment bank…</option>${bank.map((b, i) => `<option value="${i}">${esc(b.length > 70 ? b.slice(0, 68) + "…" : b)}</option>`).join("")}</select>` : "";
+  return `
+    <div class="learner-head">
+      <div><span class="eyebrow">${esc(a.unit)} · ${esc(a.title)}</span><h1>${esc(l.name)}</h1></div>
+      <div class="row">
+        <button class="btn" data-act="openLearner" data-lid="${ls[idx - 1]?.id || ""}" ${idx > 0 ? "" : "disabled"}>← Previous</button>
+        <button class="btn" data-act="openLearner" data-lid="${ls[idx + 1]?.id || ""}" ${idx < ls.length - 1 ? "" : "disabled"}>Next →</button>
+        <button class="btn ghost" data-act="tab" data-tab="grid">Back to grid</button>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="row between"><h2>Grade</h2><div class="row">${gradeChips(grades)}</div></div>
+      <div class="grid2">
+        <label class="f">Submission<select id="m-attempt" data-bind="mark:attempt" data-rerender="1">
+          <option value="first" ${mk.attempt === "first" ? "selected" : ""}>First submission</option>
+          <option value="resub" ${mk.attempt === "resub" ? "selected" : ""}>Resubmission</option>
+          <option value="retake" ${mk.attempt === "retake" ? "selected" : ""}>Retake (capped at Pass)</option></select></label>
+        <label class="f">Date submitted<input type="date" id="m-sub" data-bind="mark:sub" value="${esc(mk.sub)}"></label>
+        <label class="f">Date assessed<input type="date" id="m-ass" data-bind="mark:ass" value="${esc(mk.ass)}"></label>
+      </div>
+    </div>
+    <div class="panel"><h2>Criteria</h2><div>${a.criteria.map(c => { const v = mk.c[c.id] || ""; return `
+      <div class="fb-crit">
+        <div class="row between"><div><span class="code lv-${levelOf(c.code)}">${esc(c.code)}</span> <span>${esc(c.text)}</span></div>
+          <div class="seg" role="group" aria-label="${esc(c.code)} outcome">${[["a", "Achieved"], ["n", "Not yet"], ["", "Not assessed"]].map(([k, t]) => `<button data-act="setCrit" data-cid="${c.id}" data-v="${k}" aria-pressed="${v === k}">${t}</button>`).join("")}</div></div>
+        <textarea id="cc-${c.id}" data-bind="cc:${c.id}" rows="2" placeholder="Comment on the evidence for ${esc(c.code)}">${esc(mk.cc[c.id])}</textarea>
+        <div>${bankSel("cc-" + c.id)}</div>
+      </div>`; }).join("")}</div></div>
+    <div class="panel">
+      <h2>Feedback</h2>
+      <label class="f">Overall feedback<textarea id="m-fb" data-bind="mark:fb" rows="4">${esc(mk.fb)}</textarea></label>
+      <div>${bankSel("m-fb")}</div>
+      <label class="f">Action to improve / feed-forward<textarea id="m-ff" data-bind="mark:ff" rows="3">${esc(mk.ff)}</textarea></label>
+      <div>${bankSel("m-ff")}</div>
+      <div class="row">
+        <button class="btn primary" data-act="record">Download assessment record</button>
+        <button class="btn" data-act="copyFb">Copy feedback text</button>
+      </div>
+      <textarea id="copyOut" readonly hidden rows="8" aria-label="Feedback text to copy"></textarea>
+    </div>`;
+}
+
+function vGroups() {
+  const gs = groups();
+  return `
+    <div class="row between"><div><span class="eyebrow">Learners</span><h1>Groups</h1></div><button class="btn primary" data-act="newGroup">New group</button></div>
+    ${gs.length ? `<div class="cards">${gs.map(g => `<button class="card" data-act="openGroup" data-id="${g.id}"><h3>${esc(g.name)}</h3><span class="small muted">${g.learners.length} learners · used by ${assignments().filter(a => a.groupId === g.id).length} assignments</span></button>`).join("")}</div>`
+      : `<div class="panel empty"><p class="muted">No groups yet. A group is a class list you can reuse across assignments.</p><button class="btn primary" data-act="newGroup">New group</button></div>`}`;
+}
+
+function vGroup() {
+  const g = docs[view.id]; if (!g) return vGroups();
+  return `
+    <div class="row between"><div><span class="eyebrow">Group</span><h1>${esc(g.name || "Untitled group")}</h1></div><button class="btn ghost" data-act="go" data-view="groups">← All groups</button></div>
+    <div class="panel">
+      <label class="f">Group name<input type="text" id="g-name" data-bind="grp:name" value="${esc(g.name)}" placeholder="e.g. L3 Engineering Year 1"></label>
+      <h3>Learners (${g.learners.length})</h3>
+      <div class="list">${g.learners.map(l => `<div class="li"><input type="text" id="l-${l.id}" data-bind="lrn:${l.id}" value="${esc(l.name)}" aria-label="Learner name"><button class="btn danger" data-act="delLearner" data-lid="${l.id}" data-confirm="Remove?">Remove</button></div>`).join("") || `<p class="muted small">No learners yet.</p>`}</div>
+      <label class="f">Add learners, one name per line<textarea id="addLearners" placeholder="Paste names from your register"></textarea></label>
+      <div class="row"><button class="btn" data-act="addLearners">Add learners</button><button class="btn" data-act="sortLearners">Sort A–Z</button></div>
+      <p class="small muted">Removing a learner hides their marks in every assignment that uses this group.</p>
+    </div>
+    <div class="panel"><div class="row between"><span class="small muted">Assignments using this group will have no learners.</span><button class="btn danger" data-act="delGroup" data-confirm="Tap again to delete">Delete group</button></div></div>`;
+}
+
+function vBank() {
+  const s = settings();
+  return `
+    <div><span class="eyebrow">Settings</span><h1>Comment bank</h1></div>
+    <div class="panel">
+      <p class="small muted">Comments you use often. One per line. They appear in the "Insert from comment bank" menus when you write feedback.</p>
+      <textarea id="bank" data-bind="bank" rows="14">${esc(s.bank.join("\n"))}</textarea>
+    </div>
+    <div class="panel"><h2>Defaults</h2><div class="grid2">
+      <label class="f">Assessor name for new assignments<input type="text" id="s-assessor" data-bind="set:assessor" value="${esc(s.assessor)}"></label>
+      <label class="f">Centre / college name (shown on records)<input type="text" id="s-centre" data-bind="set:centre" value="${esc(s.centre)}"></label>
+    </div></div>`;
+}
+
+function vBackup() {
+  const n = assignments().length, m = groups().length;
+  return `
+    <div><span class="eyebrow">Your data</span><h1>Backup and restore</h1></div>
+    <div class="panel">
+      <h2>Download a backup</h2>
+      <p class="muted">${n} assignments and ${m} groups. The backup is a single .json file containing all marks, feedback, groups and your comment bank.</p>
+      <p class="small muted">${backend?.mode === "cloud" ? "Your marks are already saved to your Claude account. A backup lets you keep a copy or move to another computer." : "Your marks are only in this browser. Clearing browser data deletes them, so download a backup regularly."}</p>
+      <div><button class="btn primary" data-act="backup">Download backup</button></div>
+    </div>
+    <div class="panel">
+      <h2>Restore from a backup</h2>
+      <input type="file" id="restoreFile" accept=".json,application/json">
+      ${restorePreview ? `<p class="note">This backup has ${restorePreview.a} assignments and ${restorePreview.g} groups. Restoring replaces everything in your mark book.</p>
+        <div><button class="btn danger" data-act="restore" data-confirm="Tap again to replace everything">Replace my mark book with this backup</button></div>` : ""}
+    </div>`;
+}
+
+/* ---------- actions ---------- */
+function newAssignmentDoc() { return { id: newId("a"), kind: "assignment", unit: "", unitTitle: "", title: "", groupId: groups()[0]?.id || "", assessor: settings().assessor, issued: today(), due: "", criteria: [], marks: {} }; }
+const parseCritLines = text => text.split(/\r?\n/).map(s => s.trim()).filter(Boolean).map(line => {
+  const m = line.match(/^([A-Z]{0,3}\s*\.?\s*[PMD]\s*\d+)\s*[:.\-–)]?\s*(.*)$/i);
+  return m ? { id: newId("c"), code: m[1].replace(/\s+/g, "").toUpperCase(), text: m[2] } : { id: newId("c"), code: "", text: line };
+});
+
+const actions = {
+  go: t => go({ name: t.dataset.view }),
+  retryLoad: () => boot(),
+  newAssignment: () => { const a = newAssignmentDoc(); persist(a); go({ name: "assignment", id: a.id, tab: "details" }); },
+  openAssignment: t => go({ name: "assignment", id: t.dataset.id }),
+  tab: t => go({ name: "assignment", id: view.id, tab: t.dataset.tab }),
+  openLearner: t => { if (t.dataset.lid) go({ name: "learner", id: view.id, lid: t.dataset.lid }); },
+  cycle: t => { const a = docs[view.id]; const mk = markOf(a, t.dataset.lid); const v = mk.c[t.dataset.cid] || ""; mk.c[t.dataset.cid] = v === "" ? "a" : v === "a" ? "n" : ""; if (!mk.ass && mk.c[t.dataset.cid]) mk.ass = today(); persist(a); render(); },
+  setCrit: t => { const a = docs[view.id]; const mk = markOf(a, view.lid); mk.c[t.dataset.cid] = t.dataset.v; if (!mk.ass && t.dataset.v) mk.ass = today(); persist(a); render(); },
+  addCrit: () => { const a = docs[view.id]; a.criteria.push({ id: newId("c"), code: "", text: "" }); persist(a); render(); },
+  delCrit: t => { const a = docs[view.id]; a.criteria = a.criteria.filter(c => c.id !== t.dataset.cid); persist(a); render(); },
+  pasteCrit: () => { const a = docs[view.id]; const add = parseCritLines($("#pasteCrit").value); if (!add.length) return toast("Paste at least one line, for example: A.P1 Explain the …"); a.criteria.push(...add); persist(a); render(); toast(`Added ${add.length} criteria`); },
+  delAssignment: async () => { await removeDoc(view.id); go({ name: "home" }); toast("Assignment deleted"); },
+  newGroup: () => { const g = { id: newId("g"), kind: "group", name: "", learners: [] }; persist(g); go({ name: "group", id: g.id }); },
+  openGroup: t => go({ name: "group", id: t.dataset.id }),
+  addLearners: () => { const g = docs[view.id]; const names = $("#addLearners").value.split(/\r?\n/).map(s => s.trim()).filter(Boolean); if (!names.length) return toast("Type or paste at least one name"); names.forEach(n => g.learners.push({ id: newId("l"), name: n })); persist(g); render(); toast(`Added ${names.length} learners`); },
+  sortLearners: () => { const g = docs[view.id]; g.learners.sort((x, y) => x.name.localeCompare(y.name)); persist(g); render(); },
+  delLearner: t => { const g = docs[view.id]; g.learners = g.learners.filter(l => l.id !== t.dataset.lid); persist(g); render(); },
+  delGroup: async () => { await removeDoc(view.id); go({ name: "groups" }); toast("Group deleted"); },
+  loadExample,
+  csv: () => { const a = docs[view.id]; saveFile(fileSafe(`${a.unit} ${a.title} marks`) + ".csv", buildCsv(a)); },
+  record: () => { const a = docs[view.id]; const l = learnersOf(a).find(x => x.id === view.lid); saveFile(fileSafe(`${l.name} ${a.unit} ${a.title} assessment record`) + ".html", buildRecord(a, l)); },
+  copyFb: () => {
+    const a = docs[view.id]; const l = learnersOf(a).find(x => x.id === view.lid); const text = buildFeedbackText(a, l);
+    const fallback = () => { const o = $("#copyOut"); o.value = text; o.hidden = false; o.focus(); o.select(); toast("Copying isn't allowed here. The text is selected below; copy it yourself."); };
+    try { navigator.clipboard.writeText(text).then(() => toast("Feedback copied"), fallback); } catch (e) { fallback(); }
+  },
+  backup: () => { saveFile(`btec-marker-backup-${today()}.json`, JSON.stringify({ app: "btec-marker", version: 1, saved: new Date().toISOString(), docs }, null, 1)); },
+  restore: async () => {
+    const incoming = restorePreview.docs; restorePreview = null;
+    for (const id of Object.keys(docs)) if (!incoming[id]) await removeDoc(id);
+    for (const d of Object.values(incoming)) persist(d);
+    go({ name: "home" }); toast("Backup restored");
+  },
+};
+
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-act]"); if (!t || t.disabled) return;
+  if (t.dataset.confirm && t.dataset.armed !== "1") {
+    t.dataset.armed = "1"; t.dataset.label = t.textContent; t.textContent = t.dataset.confirm;
+    setTimeout(() => { if (t.isConnected) { t.dataset.armed = ""; t.textContent = t.dataset.label; } }, 4000);
+    return;
+  }
+  const fn = actions[t.dataset.act]; if (fn) fn(t, e);
+});
+
+function bind(t) {
+  const [kind, a1, a2] = t.dataset.bind.split(":"); const v = t.value;
+  if (kind === "asg") { const a = docs[view.id]; a[a1] = v; persist(a); }
+  else if (kind === "crit") { const a = docs[view.id]; const c = a.criteria.find(c => c.id === a1); if (c) { c[a2] = a2 === "code" ? v.toUpperCase().replace(/\s+/g, "") : v; persist(a); } }
+  else if (kind === "mark") { const a = docs[view.id]; markOf(a, view.lid)[a1] = v; persist(a); }
+  else if (kind === "cc") { const a = docs[view.id]; markOf(a, view.lid).cc[a1] = v; persist(a); }
+  else if (kind === "grp") { const g = docs[view.id]; g[a1] = v; persist(g); }
+  else if (kind === "lrn") { const g = docs[view.id]; const l = g.learners.find(l => l.id === a1); if (l) { l.name = v; persist(g); } }
+  else if (kind === "set") { const s = settings(); s[a1] = v; persist(s); }
+  else if (kind === "bank") { const s = settings(); s.bank = v.split(/\r?\n/).map(x => x.trim()).filter(Boolean); persist(s); }
+}
+document.addEventListener("input", e => { const t = e.target; if (t.dataset.bind && !t.dataset.rerender) bind(t); });
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.dataset.bind && t.dataset.rerender) { bind(t); render(); }
+  if (t.dataset.actChange === "bank" && t.value !== "") {
+    const target = document.getElementById(t.dataset.target); const phrase = settings().bank[+t.value];
+    target.value = target.value.trim() ? target.value.trimEnd() + " " + phrase : phrase;
+    bind(target); t.value = ""; target.focus();
+  }
+  if (t.id === "restoreFile" && t.files[0]) {
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const j = JSON.parse(r.result); if (!j || j.app !== "btec-marker" || typeof j.docs !== "object") throw 0;
+        const d = j.docs; restorePreview = { docs: d, a: Object.values(d).filter(x => x.kind === "assignment").length, g: Object.values(d).filter(x => x.kind === "group").length };
+      } catch (err) { restorePreview = null; toast("That file isn't a BTEC Marker backup. Choose the .json file you downloaded from this page."); }
+      render();
+    };
+    r.readAsText(t.files[0]);
+  }
+});
+
+/* ---------- exports ---------- */
+const fileSafe = s => s.replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, " ").trim().slice(0, 120) || "export";
+async function saveFile(name, text) {
+  if (caps.downloads) {
+    try { await caps.downloads.save({ filename: name, data: text }); toast("Saved " + name); }
+    catch (e) { if (e && e.code !== "declined") toast(e.code === "host_unavailable" ? "This app can't save files. Open the page in a web browser to download." : "The file couldn't be saved (" + (e.code || "error") + ")."); }
+    return;
+  }
+  if (window.claude) { toast("Downloads aren't available in this view."); return; }
+  const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+  const link = document.createElement("a"); link.href = url; link.download = name; document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+const csvCell = v => { const s = String(v ?? ""); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+function buildCsv(a) {
+  const aimKeys = Object.keys(aimGrades(a, {}));
+  const head = ["Learner", "Submission", ...a.criteria.map(c => c.code), ...aimKeys.map(k => k === "*" ? "Grade" : "Aim " + k + " grade"), "Submitted", "Assessed", "Overall feedback", "Action to improve"];
+  const rows = learnersOf(a).map(l => {
+    const mk = a.marks?.[l.id] || { c: {} }; const g = aimGrades(a, mk);
+    return [l.name, { first: "First", resub: "Resubmission", retake: "Retake" }[mk.attempt || "first"], ...a.criteria.map(c => ({ a: "Achieved", n: "Not yet" }[mk.c[c.id]] || "")), ...aimKeys.map(k => gradeWord(g[k]) === "Not marked" ? "" : gradeWord(g[k])), mk.sub || "", mk.ass || "", mk.fb || "", mk.ff || ""];
+  });
+  return "﻿" + [head, ...rows].map(r => r.map(csvCell).join(",")).join("\r\n");
+}
+function buildFeedbackText(a, l) {
+  const mk = markOf(a, l.id); const g = aimGrades(a, mk);
+  const lines = [`${a.unit}${a.unitTitle ? " " + a.unitTitle : ""}: ${a.title}`, `Learner: ${l.name}`, ""];
+  for (const c of a.criteria) lines.push(`${c.code} ${({ a: "Achieved", n: "Not yet achieved" }[mk.c[c.id]] || "Not assessed")}${mk.cc[c.id] ? " – " + mk.cc[c.id] : ""}`);
+  lines.push("", "Grade: " + Object.entries(g).map(([k, v]) => (k === "*" ? "" : "Aim " + k + ": ") + gradeWord(v)).join(", "));
+  if (mk.fb) lines.push("", "Feedback: " + mk.fb);
+  if (mk.ff) lines.push("", "Action to improve: " + mk.ff);
+  return lines.join("\n");
+}
+function buildRecord(a, l) {
+  const mk = markOf(a, l.id); const g = aimGrades(a, mk); const s = settings();
+  const att = { first: "First submission", resub: "Resubmission", retake: "Retake (capped at Pass)" }[mk.attempt || "first"];
+  const row = (k, v) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(l.name)} – ${esc(a.unit)} assessment record</title>
+<style>body{font:14px/1.45 Arial,Helvetica,sans-serif;color:#111;max-width:820px;margin:24px auto;padding:0 16px}h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:22px 0 6px;border-bottom:2px solid #111;padding-bottom:3px}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:6px 8px;text-align:left;vertical-align:top}th{background:#eee;width:28%}.c th{width:auto}.y{font-weight:bold;color:#14632f}.n{font-weight:bold;color:#9b2a22}
+.box{border:1px solid #999;padding:8px 10px;min-height:48px;white-space:pre-wrap}.sig td{height:38px}@media print{body{margin:0}}</style></head><body>
+<p style="margin:0;color:#555">${esc(s.centre || "")}</p><h1>Assessment record</h1>
+<table>${row("Learner", l.name)}${row("Unit", (a.unit || "") + (a.unitTitle ? " – " + a.unitTitle : ""))}${row("Assignment", a.title)}${row("Assessor", a.assessor)}${row("Submission", att)}${row("Issue date", fmtDate(a.issued))}${row("Hand-in deadline", fmtDate(a.due))}${row("Date submitted", fmtDate(mk.sub))}${row("Date assessed", fmtDate(mk.ass))}</table>
+<h2>Criteria</h2><table class="c"><tr><th style="width:70px">Code</th><th>Criterion</th><th style="width:90px">Achieved?</th><th>Assessor comments</th></tr>
+${a.criteria.map(c => { const v = mk.c[c.id]; return `<tr><td><b>${esc(c.code)}</b></td><td>${esc(c.text)}</td><td class="${v === "a" ? "y" : v === "n" ? "n" : ""}">${v === "a" ? "Yes" : v === "n" ? "Not yet" : "–"}</td><td>${esc(mk.cc[c.id] || "")}</td></tr>`; }).join("")}</table>
+<h2>Grade</h2><table>${Object.entries(g).map(([k, v]) => row(k === "*" ? "Grade" : "Learning aim " + k, gradeWord(v))).join("")}</table>
+<h2>Assessor feedback</h2><div class="box">${esc(mk.fb || "")}</div>
+<h2>Action to improve</h2><div class="box">${esc(mk.ff || "")}</div>
+<h2>Declarations</h2><table class="sig"><tr><th>Assessor signature</th><td></td><th style="width:12%">Date</th><td style="width:18%"></td></tr><tr><th>Learner signature</th><td></td><th>Date</th><td></td></tr></table>
+<p style="color:#555;font-size:12px">I confirm the evidence submitted is my own work.</p></body></html>`;
+}
+
+/* ---------- example ---------- */
+function loadExample() {
+  const names = ["Sample Learner 1", "Sample Learner 2", "Sample Learner 3", "Sample Learner 4", "Sample Learner 5", "Sample Learner 6"];
+  const g = { id: newId("g"), kind: "group", name: "Example group (delete when done)", learners: names.map(n => ({ id: newId("l"), name: n })) };
+  const crit = [
+    ["A.P1", "Explain the function of the main parts of a CNC milling machine."],
+    ["A.P2", "Explain the safe working practices used when setting and operating a CNC milling machine."],
+    ["A.M1", "Analyse how work-holding and tool set-up affect the accuracy of a machined component."],
+    ["B.P3", "Write a part program for a given component using G and M codes."],
+    ["B.P4", "Set up the machine and produce the component to the tolerances on the drawing."],
+    ["B.M2", "Optimise the part program for cycle time and tool life, justifying the changes made."],
+    ["AB.D1", "Evaluate the program, set-up and finished component against the drawing, recommending improvements."],
+  ].map(([code, text]) => ({ id: newId("c"), code, text }));
+  const a = { id: newId("a"), kind: "assignment", unit: "Example unit", unitTitle: "CNC Machining", title: "Example: Programming and machining a milled component", groupId: g.id, assessor: settings().assessor || "", issued: today(), due: "", criteria: crit, marks: {} };
+  const pat = [["a", "a", "a", "a", "a", "a", "a"], ["a", "a", "a", "a", "a", "n", ""], ["a", "a", "", "a", "a", "", ""], ["a", "n", "", "a", "", "", ""], [], []];
+  g.learners.forEach((l, i) => { const mk = markOf(a, l.id); crit.forEach((c, j) => { if (pat[i][j]) mk.c[c.id] = pat[i][j]; }); if (pat[i].length) { mk.sub = today(); mk.ass = today(); } });
+  const m1 = a.marks[g.learners[1].id]; m1.cc[crit[5].id] = "Changes to feeds and speeds are listed but not justified. Explain how each change affects cycle time or tool wear."; m1.ff = "Add a justification for each program change in B.M2, then resubmit.";
+  const m3 = a.marks[g.learners[3].id]; m3.cc[crit[1].id] = "Safety section lists PPE only. Explain guarding, emergency stops and safe tool changes."; m3.attempt = "resub";
+  persist(g); persist(a);
+  go({ name: "assignment", id: a.id, tab: "grid" }); toast("Example loaded. Delete it from Details & criteria when you're done.");
+}
+
+/* ---------- boot ---------- */
+async function boot() {
+  loadFailed = false;
+  if (!backend) {
+    if (window.claude && typeof window.claude.use === "function") {
+      try {
+        const [db, user, dl] = await Promise.all([window.claude.use("db"), window.claude.use("user"), window.claude.use("downloads")]);
+        caps.downloads = dl;
+        const uid = db && user ? await user.id() : null;
+        if (uid) backend = cloudBackend(db, uid);
+      } catch (e) { console.error(e); }
+    }
+    if (!backend) backend = localBackend();
+  }
+  try {
+    docs = await Promise.race([backend.loadAll(), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 12000))]);
+  } catch (e) { console.error(e); loadFailed = true; }
+  render();
+}
+boot();
+</script>
