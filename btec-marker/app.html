@@ -121,6 +121,9 @@ table.mk thead .name { background: var(--surface-2); z-index: 2 }
 .seg button + button { border-left: 1px solid var(--line) }
 .seg button[aria-pressed="true"][data-v="a"] { background: var(--g-d-soft); color: var(--g-d); font-weight: 600 }
 .seg button[aria-pressed="true"][data-v="n"] { background: var(--g-u-soft); color: var(--g-u); font-weight: 600 }
+.seg button[aria-pressed="true"].q-c { background: var(--g-d-soft); color: var(--g-d); font-weight: 600 }
+.seg button[aria-pressed="true"].q-p { background: var(--g-m-soft); color: var(--g-m); font-weight: 600 }
+.seg button[aria-pressed="true"].q-i, .seg button[aria-pressed="true"].q-m { background: var(--g-u-soft); color: var(--g-u); font-weight: 600 }
 .seg button[aria-pressed="true"][data-v=""] { background: var(--surface-2); color: var(--ink) }
 .bank-pick { max-width: 260px; font-size: .85rem; padding: 5px 8px }
 .learner-head { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between }
@@ -156,6 +159,18 @@ table.acc th, table.acc td { border-bottom: 1px solid var(--line); padding: 8px;
 table.acc th { background: var(--surface-2); font-weight: 600 }
 .v { font: 600 .72rem var(--f-mono); padding: 2px 6px; border-radius: 3px; white-space: nowrap }
 .v.correct { background: var(--g-d-soft); color: var(--g-d) } .v.partly { background: var(--g-m-soft); color: var(--g-m) } .v.incorrect { background: var(--g-u-soft); color: var(--g-u) }
+.qv { display: inline-flex; align-items: center; gap: 4px; font: 600 .72rem var(--f-mono); padding: 2px 6px; border-radius: 3px; white-space: nowrap; background: var(--surface-2); color: var(--muted) }
+.qv.c { background: var(--g-d-soft); color: var(--g-d) } .qv.p { background: var(--g-m-soft); color: var(--g-m) }
+.qv.i, .qv.m { background: var(--g-u-soft); color: var(--g-u) }
+.feed { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: .8rem; color: var(--muted); margin-top: 4px }
+.critchip { font: 600 .72rem var(--f-mono); color: var(--accent); background: var(--accent-soft); padding: 2px 6px; border-radius: 3px }
+.q-row { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; align-items: start; padding-bottom: 12px; border-bottom: 1px solid var(--line) }
+.q-row .q-body { display: grid; gap: 6px; min-width: 0 }
+.q-row textarea { min-height: 42px }
+.checks { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: .88rem }
+.checks li { display: flex; gap: 8px; align-items: baseline }
+.basis { margin: 0; font-size: .88rem; color: var(--muted) }
+@media (max-width: 560px) { .q-row { grid-template-columns: 1fr } .q-row .btn { justify-self: end } }
 @media (max-width: 560px) {
   .crit-row { grid-template-columns: 74px 1fr; } .crit-row .btn { grid-column: 2; justify-self: end }
   table.mk .name { min-width: 120px }
@@ -425,6 +440,7 @@ function detailsTab(a) {
           <div><button class="btn" data-act="pasteCrit">Add these criteria</button></div>
         </div></details>
     </div>
+    ${questionsEditor(a)}
     <div class="panel">
       <h2>Marking guidance for Claude</h2>
       <p class="small muted">Optional. Add model answers, expected values and tolerances, correct program lines, or points a correct answer must include. Claude treats this as the authority when it checks answers.</p>
@@ -460,9 +476,10 @@ function vLearner() {
       </div>
     </div>
     ${aiPanel(a, l, mk)}
+    ${questionsPanel(a, mk)}
     <div class="panel"><h2>Criteria</h2><div>${a.criteria.map(c => { const v = mk.c[c.id] || ""; return `
       <div class="fb-crit">
-        <div class="row between"><div><span class="code lv-${levelOf(c.code)}">${esc(c.code)}</span> <span>${esc(c.text)}</span></div>
+        <div class="row between"><div><span class="code lv-${levelOf(c.code)}">${esc(c.code)}</span> <span>${esc(c.text)}</span>${qFeed(a, mk, c)}</div>
           <div class="seg" role="group" aria-label="${esc(c.code)} outcome">${[["a", "Achieved"], ["n", "Not yet"], ["", "Not assessed"]].map(([k, t]) => `<button data-act="setCrit" data-cid="${c.id}" data-v="${k}" aria-pressed="${v === k}">${t}</button>`).join("")}</div></div>
         <textarea id="cc-${c.id}" data-bind="cc:${c.id}" rows="2" placeholder="Comment on the evidence for ${esc(c.code)}">${esc(mk.cc[c.id])}</textarea>
         <div>${bankSel("cc-" + c.id)}</div>
@@ -571,8 +588,17 @@ const actions = {
   acceptAI: t => { const a = docs[view.id]; const c = a.criteria.find(x => x.id === t.dataset.cid); const r = c && findRes(reviewOf(a, view.lid), c); if (!r) return; const mk = markOf(a, view.lid); mk.c[c.id] = r.outcome === "a" ? "a" : "n"; mk.cc[c.id] = aiComment(r); if (!mk.ass) mk.ass = today(); persist(a); render(); },
   acceptAllAI: () => { const a = docs[view.id]; const rv = reviewOf(a, view.lid); if (!rv) return; const mk = markOf(a, view.lid); let n = 0;
     for (const c of a.criteria) { const r = findRes(rv, c); if (r) { mk.c[c.id] = r.outcome === "a" ? "a" : "n"; mk.cc[c.id] = aiComment(r); n++; } }
+    for (const q of arr((rv.result || {}).questions)) if (q && str(q.ref).trim()) applyQ(a, mk, q);
     const res = rv.result || {}; if (res.overall) mk.fb = String(res.overall); if (res.action) mk.ff = String(res.action); if (!mk.ass) mk.ass = today();
     persist(a); render(); toast(`Accepted suggestions for ${n} criteria. Check them before you sign off.`); },
+  setQ: t => { const a = docs[view.id]; const mk = markOf(a, view.lid); mk.q ||= {}; const cur = mk.q[t.dataset.qid] || {}; mk.q[t.dataset.qid] = { ...cur, v: cur.v === t.dataset.v ? "" : t.dataset.v }; persist(a); render(); },
+  addQ: () => { const a = docs[view.id]; a.questions = [...arr(a.questions), { id: newId("q"), ref: "Q" + (arr(a.questions).length + 1), text: "", crit: "", model: "" }]; persist(a); render(); },
+  delQ: t => { const a = docs[view.id]; a.questions = arr(a.questions).filter(q => q.id !== t.dataset.qid); persist(a); render(); },
+  acceptQAI: t => { const a = docs[view.id]; const q = arr((reviewOf(a, view.lid) || {}).result?.questions).filter(x => x && str(x.ref).trim())[+t.dataset.i]; if (!q) return; applyQ(a, markOf(a, view.lid), q); persist(a); render(); },
+  acceptQsAI: () => { const a = docs[view.id]; const mk = markOf(a, view.lid); let n = 0; for (const q of arr((reviewOf(a, view.lid) || {}).result?.questions)) if (q && applyQ(a, mk, q)) n++; persist(a); render(); toast(`Used marks for ${n} questions`); },
+  adoptQsAI: () => { const a = docs[view.id]; const qres = arr((reviewOf(a, view.lid) || {}).result?.questions).filter(q => q && str(q.ref).trim());
+    a.questions = qres.map(q => ({ id: newId("q"), ref: str(q.ref).trim(), text: str(q.question).trim(), crit: arr(q.criteria).map(normCode).join(", "), model: "" }));
+    persist(a); render(); toast(`Saved ${a.questions.length} questions. Check them on Details & criteria.`); },
   acceptFbAI: () => { const a = docs[view.id]; const res = reviewOf(a, view.lid)?.result || {}; const mk = markOf(a, view.lid); if (res.overall) mk.fb = String(res.overall); if (res.action) mk.ff = String(res.action); persist(a); render(); toast("Feedback added"); },
   csv: () => { const a = docs[view.id]; saveFile(fileSafe(`${a.unit} ${a.title} marks`) + ".csv", buildCsv(a)); },
   record: () => { const a = docs[view.id]; const l = learnersOf(a).find(x => x.id === view.lid); saveFile(fileSafe(`${l.name} ${a.unit} ${a.title} assessment record`) + ".html", buildRecord(a, l)); },
@@ -606,6 +632,8 @@ function bind(t) {
   else if (kind === "crit") { const a = docs[view.id]; const c = a.criteria.find(c => c.id === a1); if (c) { c[a2] = a2 === "code" ? v.toUpperCase().replace(/\s+/g, "") : v; persist(a); } }
   else if (kind === "mark") { const a = docs[view.id]; markOf(a, view.lid)[a1] = v; persist(a); }
   else if (kind === "cc") { const a = docs[view.id]; markOf(a, view.lid).cc[a1] = v; persist(a); }
+  else if (kind === "qc") { const a = docs[view.id]; const mk = markOf(a, view.lid); mk.q ||= {}; mk.q[a1] = { ...(mk.q[a1] || {}), fb: v }; persist(a); }
+  else if (kind === "q") { const a = docs[view.id]; const q = arr(a.questions).find(x => x.id === a1); if (q) { q[a2] = v; persist(a); } }
   else if (kind === "grp") { const g = docs[view.id]; g[a1] = v; persist(g); }
   else if (kind === "lrn") { const g = docs[view.id]; const l = g.learners.find(l => l.id === a1); if (l) { l.name = v; persist(g); } }
   else if (kind === "set") { const s = settings(); s[a1] = v; persist(s); }
@@ -650,16 +678,17 @@ async function saveFile(name, text) {
 const csvCell = v => { const s = String(v ?? ""); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 function buildCsv(a) {
   const aimKeys = Object.keys(aimGrades(a, {}));
-  const head = ["Learner", "Submission", ...a.criteria.map(c => c.code), ...aimKeys.map(k => k === "*" ? "Grade" : "Aim " + k + " grade"), "Submitted", "Assessed", "Overall feedback", "Action to improve"];
+  const head = ["Learner", "Submission", ...a.criteria.map(c => c.code), ...aimKeys.map(k => k === "*" ? "Grade" : "Aim " + k + " grade"), ...arr(a.questions).map(q => q.ref), "Submitted", "Assessed", "Overall feedback", "Action to improve"];
   const rows = learnersOf(a).map(l => {
     const mk = a.marks?.[l.id] || { c: {} }; const g = aimGrades(a, mk);
-    return [l.name, { first: "First", resub: "Resubmission", retake: "Retake" }[mk.attempt || "first"], ...a.criteria.map(c => ({ a: "Achieved", n: "Not yet" }[mk.c[c.id]] || "")), ...aimKeys.map(k => gradeWord(g[k]) === "Not marked" ? "" : gradeWord(g[k])), mk.sub || "", mk.ass || "", mk.fb || "", mk.ff || ""];
+    return [l.name, { first: "First", resub: "Resubmission", retake: "Retake" }[mk.attempt || "first"], ...a.criteria.map(c => ({ a: "Achieved", n: "Not yet" }[mk.c[c.id]] || "")), ...aimKeys.map(k => gradeWord(g[k]) === "Not marked" ? "" : gradeWord(g[k])), ...arr(a.questions).map(q => { const r = (mk.q || {})[q.id]; return r && QV[r.v] ? QV[r.v].word : ""; }), mk.sub || "", mk.ass || "", mk.fb || "", mk.ff || ""];
   });
   return "﻿" + [head, ...rows].map(r => r.map(csvCell).join(",")).join("\r\n");
 }
 function buildFeedbackText(a, l) {
   const mk = markOf(a, l.id); const g = aimGrades(a, mk);
   const lines = [`${a.unit}${a.unitTitle ? " " + a.unitTitle : ""}: ${a.title}`, `Learner: ${l.name}`, ""];
+  if (arr(a.questions).length) { lines.push("", "Questions:"); for (const q of a.questions) { const r = (mk.q || {})[q.id] || {}; lines.push(`${q.ref} ${QV[r.v] ? QV[r.v].word : "Not marked"}${r.fb ? " – " + r.fb.replace(/\n/g, " ") : ""}`); } lines.push("", "Criteria:"); }
   for (const c of a.criteria) lines.push(`${c.code} ${({ a: "Achieved", n: "Not yet achieved" }[mk.c[c.id]] || "Not assessed")}${mk.cc[c.id] ? " – " + mk.cc[c.id] : ""}`);
   lines.push("", "Grade: " + Object.entries(g).map(([k, v]) => (k === "*" ? "" : "Aim " + k + ": ") + gradeWord(v)).join(", "));
   if (mk.fb) lines.push("", "Feedback: " + mk.fb);
@@ -678,6 +707,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:6p
 <table>${row("Learner", l.name)}${row("Unit", (a.unit || "") + (a.unitTitle ? " – " + a.unitTitle : ""))}${row("Assignment", a.title)}${row("Assessor", a.assessor)}${row("Submission", att)}${row("Issue date", fmtDate(a.issued))}${row("Hand-in deadline", fmtDate(a.due))}${row("Date submitted", fmtDate(mk.sub))}${row("Date assessed", fmtDate(mk.ass))}</table>
 <h2>Criteria</h2><table class="c"><tr><th style="width:70px">Code</th><th>Criterion</th><th style="width:90px">Achieved?</th><th>Assessor comments</th></tr>
 ${a.criteria.map(c => { const v = mk.c[c.id]; return `<tr><td><b>${esc(c.code)}</b></td><td>${esc(c.text)}</td><td class="${v === "a" ? "y" : v === "n" ? "n" : ""}">${v === "a" ? "Yes" : v === "n" ? "Not yet" : "–"}</td><td>${esc(mk.cc[c.id] || "")}</td></tr>`; }).join("")}</table>
+${arr(a.questions).length ? `<h2>Questions</h2><table class="c"><tr><th style="width:80px">Question</th><th>Question</th><th style="width:90px">Evidence for</th><th style="width:90px">Result</th><th>Comments</th></tr>${a.questions.map(q => { const r = (mk.q || {})[q.id] || {}; return `<tr><td><b>${esc(q.ref)}</b></td><td>${esc(q.text)}</td><td>${esc(q.crit)}</td><td class="${r.v === "c" ? "y" : r.v ? "n" : ""}">${esc(QV[r.v] ? QV[r.v].word : "–")}</td><td>${esc(r.fb || "")}</td></tr>`; }).join("")}</table>` : ""}
 <h2>Grade</h2><table>${Object.entries(g).map(([k, v]) => row(k === "*" ? "Grade" : "Learning aim " + k, gradeWord(v))).join("")}</table>
 <h2>Assessor feedback</h2><div class="box">${esc(mk.fb || "")}</div>
 <h2>Action to improve</h2><div class="box">${esc(mk.ff || "")}</div>
@@ -799,9 +829,10 @@ Below is an assignment brief (its extracted text, and possibly attached page ima
 - aims: the learning aims, as [{"code":"A","text":"..."}]
 - tasks: the tasks the learner must complete, as [{"title":"...","text":"..."}]. Keep the essential wording, including any data, values, dimensions and tolerances given.
 - criteria: every assessment criterion, as [{"code":"A.P1","text":"..."}]. Copy codes exactly as written (e.g. "A.P1", "B.M2", "AB.D1", or "P1", "M1", "D1" in older specifications) and copy the criterion wording verbatim. Keep the order used in the brief.
+- questions: every individual question or task part the learner must answer, in order, as [{"ref":"Task 1a","text":"the question wording","criteria":["A.P1"],"expected":"model answer or expected value if the brief gives one, else empty"}]. Link each question to the criteria it gives evidence for, using the brief's mapping where given, otherwise your best judgement.
 - guidance: any assessor guidance, model answers or expected values given in the brief, as one string (empty if none)
 Use an empty string or empty array for anything not in the brief. Never invent criteria.
-Reply with only JSON: {"unit":"","unitTitle":"","title":"","aims":[],"tasks":[],"criteria":[],"guidance":""}`;
+Reply with only JSON: {"unit":"","unitTitle":"","title":"","aims":[],"tasks":[],"criteria":[],"questions":[],"guidance":""}`;
 
 async function importBrief() {
   const a = docs[view.id]; const files = pending.briefFile;
@@ -824,30 +855,36 @@ function applyBrief(mode) {
   for (const k of ["unit", "unitTitle", "title"]) if (str(d[k]).trim() && !str(a[k]).trim()) a[k] = str(d[k]).trim();
   const crit = arr(d.criteria).filter(c => c && str(c.code).trim()).map(c => ({ id: newId("c"), code: normCode(c.code), text: str(c.text).trim() }));
   a.criteria = mode === "add" ? [...a.criteria, ...crit] : crit;
+  const qs = arr(d.questions).filter(q => q && (str(q.ref).trim() || str(q.text).trim())).map((q, i) => ({ id: newId("q"), ref: str(q.ref).trim() || "Q" + (i + 1), text: str(q.text).trim(), crit: arr(q.criteria).map(normCode).join(", "), model: str(q.expected).trim() }));
+  a.questions = mode === "add" ? [...arr(a.questions), ...qs] : qs;
   const tasks = arr(d.tasks).map(t => `${str(t && t.title)}\n${str(t && t.text)}`.trim()).join("\n\n");
   a.briefName = p.name;
   a.briefText = clip(p.text, 40000)[0];
   a.briefTasks = clip(tasks, 15000)[0];
   const g = str(d.guidance).trim();
   if (g && !str(a.guide).includes(g)) a.guide = (a.guide ? a.guide + "\n\n" : "") + "From the brief: " + g;
-  briefPreview = null; persist(a); render(); toast(`Brief imported with ${crit.length} criteria`);
+  briefPreview = null; persist(a); render(); toast(`Brief imported with ${crit.length} criteria and ${qs.length} questions`);
 }
 
 function markPrompt(a) {
   const lv = { P: "Pass", M: "Merit", D: "Distinction" };
   const crit = a.criteria.map(c => `- ${c.code} (${lv[levelOf(c.code)] || "level not given"}): ${c.text}`).join("\n");
   const brief = [a.briefTasks ? "Tasks:\n" + a.briefTasks : "", a.briefText ? "Full brief text:\n" + a.briefText : ""].filter(Boolean).join("\n\n");
+  const qs = arr(a.questions).map(q => `- [${q.ref}] ${q.text}${q.crit ? `\n  Evidence for: ${q.crit}` : ""}${q.model ? `\n  Expected answer: ${q.model}` : ""}`).join("\n");
   return `You are an experienced BTEC Engineering assessor at a UK further education college. You are drafting the marking of one learner's assignment for the lecturer, who is the assessor and makes the final decision.
 
 ASSIGNMENT: ${a.unit || ""} ${a.unitTitle || ""} – ${a.title || ""}
 
 BRIEF:
 <<<
-${brief || "(No brief uploaded. Judge against the criteria only.)"}
+${brief || "(No brief uploaded.)"}
 >>>
 
 ASSESSMENT CRITERIA:
 ${crit}
+
+QUESTIONS TO MARK:
+${qs || "(No question list given. Identify each question or task part from the brief and the submission yourself, give each a short ref such as \"Task 1a\", and link it to the criteria it gives evidence for.)"}
 
 LECTURER'S MARKING GUIDANCE (model answers, expected values, tolerances; where given, treat as authoritative):
 <<<
@@ -856,18 +893,18 @@ ${a.guide || "(none)"}
 
 How to mark:
 1. Read the whole submission, including any attached page images (handwriting, drawings, photos, screenshots).
-2. Cross-reference every technical answer. Re-work every calculation and check the result and its units. Check definitions, values, G and M codes, tolerances, materials, processes and safety statements against correct engineering practice and the guidance above. Record each check in "accuracy".
-3. For each criterion decide "a" (achieved: every requirement is evidenced at the depth the command verb demands; describe < explain < analyse < evaluate/justify) or "n" (not yet). Missing evidence is "n". Do not award a Merit or Distinction criterion for work that only meets the Pass verb.
-4. Write to the learner in the second person, in plain UK English. Be specific and say where in the work (page, task, heading, or a short quote).
-5. For anything incorrect or missing, explain why it is wrong and what a correct answer would say.
+2. Mark each question individually, in order. Find the learner's answer, then cross-reference it: re-work every calculation and check the result and its units; check definitions, values, G and M codes, tolerances, materials, processes and safety statements against correct engineering practice, the expected answers and the guidance. Give each question a verdict: "correct", "partly", "incorrect", or "missing" (no answer found).
+3. Then decide each criterion from the questions that give evidence for it: "a" (achieved) only when those answers together meet every requirement of the criterion at the depth its command verb demands (describe < explain < analyse < evaluate/justify); otherwise "n". In "basis", explain how the question results led to the decision. Missing evidence is "n". Do not award a Merit or Distinction criterion for work that only meets the Pass verb.
+4. Write to the learner in the second person, in plain UK English. Be specific and say where in the work. Keep each text field brief.
+5. For anything incorrect, partly correct or missing, explain why and what a correct answer would say.
 
 Reply with only JSON in exactly this shape:
-{"criteria":[{"code":"A.P1","outcome":"a","strengths":"what is good about the evidence and why","issues":[{"where":"page/task or short quote","problem":"what is wrong or missing, and why","shouldSay":"what a correct answer would say"}],"comment":"1-3 sentence assessor comment for this criterion"}],
-"accuracy":[{"where":"page/task or short quote","claim":"what the learner stated or calculated","verdict":"correct","explanation":"why it is right or wrong","correct":"the correct statement or value when not correct, otherwise empty"}],
+{"questions":[{"ref":"Task 1a","question":"the question wording","criteria":["A.P1"],"where":"page or heading where the answer is","answer":"short summary of what the learner answered","verdict":"correct","strengths":"what is good and why","checks":[{"claim":"a statement or calculation the learner made","verdict":"correct","correct":"the correct statement or value if not correct, otherwise empty"}],"issues":[{"problem":"what is wrong or missing, and why","shouldSay":"what a correct answer would say"}],"feedback":"1-2 sentence comment to the learner on this question"}],
+"criteria":[{"code":"A.P1","outcome":"a","fromQuestions":["Task 1a"],"basis":"how the question results led to this decision","strengths":"what is good about the evidence","issues":[{"where":"question ref","problem":"what is missing for this criterion","shouldSay":"what is needed"}],"comment":"1-3 sentence assessor comment for this criterion"}],
 "overall":"2-4 sentences of overall feedback: strengths first, then the main improvements",
 "action":"specific actions to improve or to reach the next grade",
 "authenticity":"anything the assessor should check about authenticity (e.g. copied or AI-generated text, inconsistent style), or empty"}
-Rules: include every criterion code listed above exactly once, using the same code. "outcome" is "a" or "n". "verdict" is "correct", "incorrect" or "partly". Use an empty array when there are no issues. List up to 30 accuracy checks, most important first.`;
+Rules: ${qs ? "mark every question listed above exactly once, using the same ref" : "cover every question or task part in the brief"}. Include every criterion code listed above exactly once, using the same code. "outcome" is "a" or "n". Question "verdict" is "correct", "partly", "incorrect" or "missing"; check "verdict" is "correct", "partly" or "incorrect". Use empty arrays when there is nothing to list. Up to 8 checks per question, most important first.`;
 }
 const reviewOf = (a, lid) => docs["r_" + a.id + "_" + lid] || null;
 function findRes(rv, c) { if (!rv || !rv.result) return null; return arr(rv.result.criteria).find(r => r && normCode(r.code) === normCode(c.code)) || null; }
@@ -877,6 +914,68 @@ function aiComment(r) {
   if (str(r.strengths).trim()) parts.push("What's good: " + str(r.strengths).trim());
   for (const i of arr(r.issues)) if (i && str(i.problem).trim()) parts.push("To improve: " + (i.where ? `(${str(i.where)}) ` : "") + str(i.problem).trim() + (str(i.shouldSay).trim() ? " It should say: " + str(i.shouldSay).trim() : ""));
   return parts.join("\n");
+}
+
+const QV = { c: { word: "Correct", sym: "✓" }, p: { word: "Partly correct", sym: "◐" }, i: { word: "Incorrect", sym: "✗" }, m: { word: "Missing", sym: "–" } };
+const verdictKey = v => ({ correct: "c", partly: "p", incorrect: "i", missing: "m" })[str(v).toLowerCase()] || "i";
+const normRef = r => str(r).toLowerCase().replace(/[^a-z0-9]/g, "");
+const critList = q => str(q && q.crit).split(/[,;\s]+/).map(normCode).filter(Boolean);
+const matchQ = (a, ref) => arr(a.questions).find(q => normRef(q.ref) === normRef(ref)) || null;
+const qvChip = (k, label) => `<span class="qv ${k || ""}" title="${esc(QV[k] ? QV[k].word : "Not marked")}">${esc(label)} ${QV[k] ? QV[k].sym : "·"}</span>`;
+function qComment(q) {
+  const parts = [];
+  if (str(q.feedback).trim()) parts.push(str(q.feedback).trim());
+  if (str(q.strengths).trim()) parts.push("What's good: " + str(q.strengths).trim());
+  for (const c of arr(q.checks)) if (c && verdictKey(c.verdict) !== "c" && str(c.claim).trim()) parts.push(`Check: "${str(c.claim).trim()}"${str(c.correct).trim() ? " should be " + str(c.correct).trim() : " is not correct"}.`);
+  for (const i of arr(q.issues)) if (i && str(i.problem).trim()) parts.push("To improve: " + str(i.problem).trim() + (str(i.shouldSay).trim() ? " It should say: " + str(i.shouldSay).trim() : ""));
+  return parts.join("\n");
+}
+function applyQ(a, mk, q) { const aq = matchQ(a, q.ref); if (!aq) return false; (mk.q ||= {})[aq.id] = { v: verdictKey(q.verdict), fb: qComment(q) }; return true; }
+// The questions a criterion draws on, with the learner's current result for each.
+function qFeed(a, mk, c) {
+  const qs = arr(a.questions).filter(q => critList(q).includes(normCode(c.code)));
+  if (!qs.length) return "";
+  return `<div class="feed">From questions: ${qs.map(q => qvChip(((mk.q || {})[q.id] || {}).v, q.ref)).join("")}</div>`;
+}
+function questionsPanel(a, mk) {
+  const qs = arr(a.questions); if (!qs.length) return "";
+  return `<div class="panel"><h2>Questions</h2><p class="small muted">Mark each question, then use the results to decide the criteria below.</p><div>${qs.map(q => { const r = (mk.q || {})[q.id] || {}; return `
+    <div class="fb-crit">
+      <div class="row between"><div><span class="code">${esc(q.ref)}</span> <span>${esc(q.text)}</span><div class="feed">${critList(q).map(c => `<span class="critchip">${esc(c)}</span>`).join("")}</div></div>
+        <div class="seg" role="group" aria-label="${esc(q.ref)} result">${[["c", "Correct"], ["p", "Partly"], ["i", "Incorrect"], ["m", "Missing"]].map(([k, t]) => `<button data-act="setQ" data-qid="${q.id}" data-v="${k}" aria-pressed="${r.v === k}" class="q-${k}">${t}</button>`).join("")}</div></div>
+      <textarea id="qc-${q.id}" data-bind="qc:${q.id}" rows="2" placeholder="Comment on ${esc(q.ref)}">${esc(r.fb)}</textarea>
+    </div>`; }).join("")}</div></div>`;
+}
+function questionsEditor(a) {
+  const qs = arr(a.questions);
+  return `<div class="panel">
+    <div class="row between"><h2>Questions</h2><button class="btn" data-act="addQ">Add question</button></div>
+    <p class="small muted">Each question or task part the learner answers, the criteria it gives evidence for, and the expected answer if you have one. Claude marks each question, then decides the criteria from them.</p>
+    <div class="list">${qs.map(q => `
+      <div class="q-row">
+        <input type="text" id="q-ref-${q.id}" data-bind="q:${q.id}:ref" value="${esc(q.ref)}" placeholder="Task 1a" aria-label="Question reference">
+        <div class="q-body">
+          <textarea id="q-text-${q.id}" data-bind="q:${q.id}:text" rows="2" placeholder="Question wording" aria-label="Question wording">${esc(q.text)}</textarea>
+          <input type="text" id="q-crit-${q.id}" data-bind="q:${q.id}:crit" value="${esc(q.crit)}" placeholder="Evidence for, e.g. A.P1, A.M1" aria-label="Criteria this question gives evidence for">
+          <textarea id="q-model-${q.id}" data-bind="q:${q.id}:model" rows="2" placeholder="Expected answer (optional)" aria-label="Expected answer">${esc(q.model)}</textarea>
+        </div>
+        <button class="btn danger" data-act="delQ" data-qid="${q.id}" data-confirm="Remove?">Remove</button>
+      </div>`).join("") || `<p class="muted small">No questions yet. Import a brief, add them here, or let Claude find them when it marks.</p>`}</div>
+  </div>`;
+}
+function qCard(a, mk, q, i) {
+  const k = verdictKey(q.verdict); const aq = matchQ(a, q.ref);
+  const used = aq && ((mk.q || {})[aq.id] || {}).v === k && ((mk.q || {})[aq.id] || {}).fb === qComment(q);
+  return `<div class="ai-crit">
+    <div class="row between"><div><span class="code">${esc(q.ref)}</span> ${qvChip(k, QV[k].word)} ${arr(q.criteria).map(c => `<span class="critchip">${esc(c)}</span>`).join(" ")}</div>
+      ${aq ? `<button class="btn" data-act="acceptQAI" data-i="${i}" ${used ? "disabled" : ""}>${used ? "Used" : "Use this"}</button>` : ""}</div>
+    ${str(q.question).trim() && !aq ? `<p class="small muted">${esc(q.question)}</p>` : ""}
+    ${str(q.answer).trim() ? `<p><b>Learner's answer${q.where ? ` (${esc(q.where)})` : ""}:</b> ${esc(q.answer)}</p>` : ""}
+    ${arr(q.checks).length ? `<ul class="checks">${arr(q.checks).filter(Boolean).map(c => { const ck = verdictKey(c.verdict); return `<li>${qvChip(ck, QV[ck].word)}<span>${esc(c.claim)}${ck !== "c" && str(c.correct).trim() ? ` <b>→ ${esc(c.correct)}</b>` : ""}</span></li>`; }).join("")}</ul>` : ""}
+    ${str(q.strengths).trim() ? `<p class="good"><b>What's good:</b> ${esc(q.strengths)}</p>` : ""}
+    ${arr(q.issues).length ? `<ul class="issues">${arr(q.issues).filter(Boolean).map(x => `<li>${esc(x.problem)}${str(x.shouldSay).trim() ? `<div class="should"><b>It should say:</b> ${esc(x.shouldSay)}</div>` : ""}</li>`).join("")}</ul>` : ""}
+    ${str(q.feedback).trim() ? `<p>${esc(q.feedback)}</p>` : ""}
+  </div>`;
 }
 
 async function markWork() {
@@ -923,6 +1022,7 @@ function briefPanel(a) {
       ${p.notes.length ? `<p class="note small">${p.notes.map(esc).join("<br>")}</p>` : ""}
       <p class="small">${esc([str(p.data.unit), str(p.data.unitTitle)].filter(Boolean).join(" · ") || "No unit found")}<br><b>${esc(str(p.data.title) || "No title found")}</b></p>
       <ul class="legend">${arr(p.data.criteria).map(c => `<li><code class="lv-${levelOf(str(c && c.code))}">${esc(str(c && c.code))}</code><span>${esc(str(c && c.text))}</span></li>`).join("") || "<li>No criteria found.</li>"}</ul>
+      ${arr(p.data.questions).length ? `<h3>Questions (${arr(p.data.questions).length})</h3><ul class="legend">${arr(p.data.questions).map(q => `<li><code>${esc(str(q && q.ref))}</code><span>${esc(str(q && q.text))}<span class="feed">${arr(q && q.criteria).map(c => `<span class="critchip">${esc(c)}</span>`).join("")}</span></span></li>`).join("")}</ul>` : `<p class="small muted">No individual questions found. You can add them on this tab.</p>`}
       ${str(p.data.guidance).trim() ? `<p class="small"><b>Assessor guidance found:</b> ${esc(p.data.guidance)}</p>` : ""}
       <div class="row">${a.criteria.length
         ? `<button class="btn primary" data-act="applyBrief" data-mode="replace" data-confirm="Tap again to replace">Replace my criteria</button><button class="btn" data-act="applyBrief" data-mode="add">Add to my criteria</button>`
@@ -948,6 +1048,8 @@ function aiPanel(a, l, mk) {
 
 function reviewHtml(a, rv, mk) {
   const res = rv.result || {};
+  const qres = arr(res.questions).filter(q => q && str(q.ref).trim());
+  const qByRef = {}; qres.forEach(q => qByRef[normRef(q.ref)] = q);
   const rows = a.criteria.map(c => {
     const r = findRes(rv, c);
     if (!r) return `<div class="ai-crit"><div><span class="code lv-${levelOf(c.code)}">${esc(c.code)}</span> <span class="small muted">No suggestion for this criterion.</span></div></div>`;
@@ -955,6 +1057,8 @@ function reviewHtml(a, rv, mk) {
     return `<div class="ai-crit">
       <div class="row between"><div><span class="code lv-${levelOf(c.code)}">${esc(c.code)}</span><span class="sug ${sug}">${sug === "a" ? "Suggest: Achieved" : "Suggest: Not yet"}</span></div>
         <button class="btn" data-act="acceptAI" data-cid="${c.id}" ${used ? "disabled" : ""}>${used ? "Used" : "Use this"}</button></div>
+      ${arr(r.fromQuestions).length ? `<div class="feed">From ${arr(r.fromQuestions).map(ref => { const q = qByRef[normRef(ref)]; return qvChip(q ? verdictKey(q.verdict) : "", str(ref)); }).join("")}</div>` : ""}
+      ${str(r.basis).trim() ? `<p class="basis">${esc(r.basis)}</p>` : ""}
       ${str(r.comment).trim() ? `<p>${esc(r.comment)}</p>` : ""}
       ${str(r.strengths).trim() ? `<p class="good"><b>What's good:</b> ${esc(r.strengths)}</p>` : ""}
       ${arr(r.issues).length ? `<ul class="issues">${arr(r.issues).map(i => `<li>${i && i.where ? `<span class="where">${esc(i.where)}</span><br>` : ""}${esc(i && i.problem)}${i && str(i.shouldSay).trim() ? `<div class="should"><b>It should say:</b> ${esc(i.shouldSay)}</div>` : ""}</li>`).join("")}</ul>` : ""}
@@ -966,7 +1070,10 @@ function reviewHtml(a, rv, mk) {
   return `
     ${arr(rv.notes).length ? `<p class="note small">${arr(rv.notes).map(esc).join("<br>")}</p>` : ""}
     ${str(res.authenticity).trim() ? `<p class="warn small"><b>Check authenticity:</b> ${esc(res.authenticity)}</p>` : ""}
-    <div class="row between"><h3>Suggested outcomes</h3><button class="btn primary" data-act="acceptAllAI" data-confirm="Tap again: replaces outcomes, comments and feedback">Accept all suggestions</button></div>
+    ${qres.length ? `<div class="row between"><h3>Question by question</h3><div class="row">${arr(a.questions).length ? `<button class="btn" data-act="acceptQsAI">Use all question marks</button>` : `<button class="btn" data-act="adoptQsAI">Save these questions to the assignment</button>`}</div></div>
+      <p class="small muted">${qres.length} questions: ${["c", "p", "i", "m"].map(k => `${qres.filter(q => verdictKey(q.verdict) === k).length} ${QV[k].word.toLowerCase()}`).join(", ")}.</p>
+      <div class="ai-list">${qres.map((q, i) => qCard(a, mk, q, i)).join("")}</div>` : ""}
+    <div class="row between"><h3>${qres.length ? "How the questions feed the criteria" : "Suggested outcomes"}</h3><button class="btn primary" data-act="acceptAllAI" data-confirm="Tap again: replaces outcomes, comments and feedback">Accept all suggestions</button></div>
     <div class="ai-list">${rows}</div>
     ${acc.length ? `<details ${wrong ? "open" : ""}><summary><b>Answer checks</b> <span class="small muted">${acc.length} checked · ${wrong} need correcting</span></summary>
       <div class="scroll" style="margin-top:10px"><table class="acc"><thead><tr><th>Result</th><th>What the learner said</th><th>Why</th><th>Correct answer</th></tr></thead><tbody>
@@ -990,8 +1097,15 @@ function loadExample() {
     ["AB.D1", "Evaluate the program, set-up and finished component against the drawing, recommending improvements."],
   ].map(([code, text]) => ({ id: newId("c"), code, text }));
   const a = { id: newId("a"), kind: "assignment", unit: "Example unit", unitTitle: "CNC Machining", title: "Example: Programming and machining a milled component", groupId: g.id, assessor: settings().assessor || "", issued: today(), due: "", criteria: crit, marks: {} };
+  a.questions = [
+    { ref: "Task 1a", text: "Label the main parts of the CNC milling machine shown and explain what each one does.", crit: "A.P1", model: "" },
+    { ref: "Task 1b", text: "Explain the safety checks you carry out before running a new program.", crit: "A.P2", model: "Guards closed, dry run or single block, offsets checked, feed override low, e-stop located." },
+    { ref: "Task 2", text: "Calculate the spindle speed for a 10 mm HSS end mill cutting aluminium at 75 m/min.", crit: "B.P3", model: "N = 1000 × 75 ÷ (π × 10) ≈ 2,387 rev/min" },
+    { ref: "Task 3", text: "Write the part program for the pocket on drawing 2 and explain each block.", crit: "B.P3, B.M2", model: "" },
+  ].map(q => ({ id: newId("q"), ...q }));
   const pat = [["a", "a", "a", "a", "a", "a", "a"], ["a", "a", "a", "a", "a", "n", ""], ["a", "a", "", "a", "a", "", ""], ["a", "n", "", "a", "", "", ""], [], []];
   g.learners.forEach((l, i) => { const mk = markOf(a, l.id); crit.forEach((c, j) => { if (pat[i][j]) mk.c[c.id] = pat[i][j]; }); if (pat[i].length) { mk.sub = today(); mk.ass = today(); } });
+  g.learners.slice(0, 3).forEach((l, i) => { const mk = a.marks[l.id]; mk.q = {}; a.questions.forEach((q, j) => { mk.q[q.id] = { v: i === 2 && j === 3 ? "p" : "c", fb: "" }; }); });
   const m1 = a.marks[g.learners[1].id]; m1.cc[crit[5].id] = "Changes to feeds and speeds are listed but not justified. Explain how each change affects cycle time or tool wear."; m1.ff = "Add a justification for each program change in B.M2, then resubmit.";
   const m3 = a.marks[g.learners[3].id]; m3.cc[crit[1].id] = "Safety section lists PPE only. Explain guarding, emergency stops and safe tool changes."; m3.attempt = "resub";
   persist(g); persist(a);

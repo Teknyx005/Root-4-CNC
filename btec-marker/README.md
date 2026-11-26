@@ -14,6 +14,10 @@ A single-page app for marking BTEC assignments against Pass, Merit and Distincti
   against the brief, criteria and your marking guidance, then suggests an outcome per criterion with what's good, what's
   wrong and what it should say, plus answer checks, overall feedback and authenticity flags. Nothing is applied until you
   accept it; the assessor makes the decision.
+- **Question-by-question marking**: each assignment can hold its questions (imported from the brief or typed in), each
+  linked to the criteria it evidences, with an optional expected answer. Claude marks every question (correct / partly /
+  incorrect / missing) with checks of each statement or calculation, then decides each criterion from its linked questions
+  and explains the basis. Question results can also be set by hand and appear on records, feedback text and CSV.
 - **Exports**: CSV of the grid per assignment, and a full JSON backup / restore.
 
 ## Using it
