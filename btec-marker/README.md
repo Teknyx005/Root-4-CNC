@@ -18,6 +18,9 @@ A single-page app for marking Level 3 BTEC National assignments (marked to the L
   linked to the criteria it evidences, with an optional expected answer. Claude marks every question (correct / partly /
   incorrect / missing) with checks of each statement or calculation, then decides each criterion from its linked questions
   and explains the basis. Question results can also be set by hand and appear on records, feedback text and CSV.
+- **Batch upload** (published version): upload one file per learner, choose an existing group or name a new one, and
+  Claude finds each learner's name (in the work or the file name), matches or adds them to the group, and marks each
+  file in turn. Results can be accepted for the whole batch or checked learner by learner.
 - **Exports**: CSV of the grid per assignment, and a full JSON backup / restore.
 
 ## Using it
