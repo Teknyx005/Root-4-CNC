@@ -80,7 +80,7 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.45 }
 
 /* Grade chips */
 .g { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 24px; padding: 0 7px; border-radius: 4px; font: 600 .78rem var(--f-mono); letter-spacing: .02em; white-space: nowrap }
-.g.U { background: var(--g-u-soft); color: var(--g-u) } .g.P { background: var(--g-p-soft); color: var(--g-p) }
+.g.R { background: var(--g-u-soft); color: var(--g-u) } .g.P { background: var(--g-p-soft); color: var(--g-p) }
 .g.M { background: var(--g-m-soft); color: var(--g-m) } .g.D { background: var(--g-d-soft); color: var(--g-d) }
 .g.none { background: var(--surface-2); color: var(--muted) }
 .lv-P { color: var(--g-p) } .lv-M { color: var(--g-m) } .lv-D { color: var(--g-d) }
@@ -205,7 +205,7 @@ function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = fal
 const levelOf = code => { const m = String(code || "").match(/([PMD])\s*\d+\s*$/i); return m ? m[1].toUpperCase() : ""; };
 // Learning aims come from the letters before the dot. "AB.D1" counts towards aims A and B.
 const aimsOf = code => { const m = String(code || "").match(/^\s*([A-Z]+)\s*\./i); return m ? m[1].toUpperCase().split("") : ["*"]; };
-const ORDER = { "": -1, U: 0, P: 1, M: 2, D: 3 };
+const ORDER = { "": -1, R: 0, P: 1, M: 2, D: 3 };
 
 function aimGrades(asg, mk) {
   const aims = {};
@@ -221,16 +221,16 @@ function aimGrades(asg, mk) {
     const touched = [...L.P, ...L.M, ...L.D].some(id => st(id));
     let g = "";
     if (touched) {
-      g = "U";
+      g = "R";   // Referred: not all Pass criteria achieved
       if (all(L.P)) { g = "P"; if (L.M.length && all(L.M)) { g = "M"; if (L.D.length && all(L.D)) g = "D"; } }
-      if (mk.attempt === "retake" && g !== "U") g = "P"; // retakes are capped at Pass
+      if (mk.attempt === "retake" && g !== "R") g = "P"; // retakes are capped at Pass
     }
     out[a] = g;
   }
   return out;
 }
 const lowestGrade = grades => { const v = Object.values(grades); if (!v.length || v.some(g => !g)) return ""; return v.reduce((lo, g) => ORDER[g] < ORDER[lo] ? g : lo, "D"); };
-const gradeWord = g => ({ U: "Not yet achieved", P: "Pass", M: "Merit", D: "Distinction" }[g] || "Not marked");
+const gradeWord = g => ({ R: "Referred", P: "Pass", M: "Merit", D: "Distinction" }[g] || "Not marked");
 const chip = (g, label) => `<span class="g ${g || "none"}" title="${esc(gradeWord(g))}">${esc(label ?? (g || "–"))}</span>`;
 function gradeChips(grades) {
   const keys = Object.keys(grades);
@@ -321,7 +321,7 @@ function groupOf(asg) { return docs[asg.groupId] || null; }
 function learnersOf(asg) { return groupOf(asg)?.learners || []; }
 function markOf(asg, lid) { asg.marks ||= {}; return (asg.marks[lid] ||= { c: {}, cc: {}, attempt: "first", fb: "", ff: "", sub: "", ass: "" }); }
 function stats(asg) {
-  const ls = learnersOf(asg); const dist = { U: 0, P: 0, M: 0, D: 0 }; let marked = 0;
+  const ls = learnersOf(asg); const dist = { R: 0, P: 0, M: 0, D: 0 }; let marked = 0;
   for (const l of ls) { const g = lowestGrade(aimGrades(asg, asg.marks?.[l.id])); if (g) { marked++; dist[g]++; } }
   return { total: ls.length, marked, dist };
 }
@@ -365,9 +365,9 @@ function vHome() {
         <span class="unit">${esc(a.unit || "Unit –")}${a.unitTitle ? " · " + esc(a.unitTitle) : ""}</span>
         <h3>${esc(a.title || "Untitled assignment")}</h3>
         <span class="small muted">${g ? esc(g.name) : "No group chosen"}${a.due ? " · due " + fmtDate(a.due) : ""}</span>
-        <div class="bar" aria-hidden="true"><i style="width:${seg("D")}%;background:var(--g-d)"></i><i style="width:${seg("M")}%;background:var(--g-m)"></i><i style="width:${seg("P")}%;background:var(--g-p)"></i><i style="width:${seg("U")}%;background:var(--g-u)"></i></div>
+        <div class="bar" aria-hidden="true"><i style="width:${seg("D")}%;background:var(--g-d)"></i><i style="width:${seg("M")}%;background:var(--g-m)"></i><i style="width:${seg("P")}%;background:var(--g-p)"></i><i style="width:${seg("R")}%;background:var(--g-u)"></i></div>
         <div class="row between small"><span class="muted">${s.marked} of ${s.total} marked</span>
-          <span class="dist">${["D", "M", "P", "U"].filter(k => s.dist[k]).map(k => chip(k, k + " " + s.dist[k])).join("")}</span></div>
+          <span class="dist">${["D", "M", "P", "R"].filter(k => s.dist[k]).map(k => chip(k, k + " " + s.dist[k])).join("")}</span></div>
       </button>`; }).join("")}</div>
     <p class="small muted">The bar and counts use each learner's lowest learning-aim grade.</p>`;
 }
@@ -409,7 +409,7 @@ function gridTab(a) {
           <td style="white-space:nowrap">${gradeChips(aimGrades(a, mk))}</td></tr>`; }).join("")}
       </tbody></table></div>
     <div class="panel"><h3>Criteria</h3><ul class="legend">${a.criteria.map(c => `<li><code class="lv-${levelOf(c.code)}">${esc(c.code)}</code><span>${esc(c.text)}</span></li>`).join("")}</ul>
-      <p class="small muted">A learning aim is Pass when all its P criteria are achieved, Merit when all P and M are achieved, and Distinction when all P, M and D are achieved. Retakes are capped at Pass. Check this against your unit specification and centre policy.</p></div>`;
+      <p class="small muted">A learning aim is Pass when all its P criteria are achieved, Merit when all P and M are achieved, and Distinction when all P, M and D are achieved. If any P criterion is not achieved, the aim is R (Referred). Retakes are capped at Pass. Check this against your unit specification and centre policy.</p></div>`;
 }
 
 function detailsTab(a) {

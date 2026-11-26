@@ -5,7 +5,7 @@ A single-page app for marking Level 3 BTEC National assignments (marked to the L
 - **Groups**: reusable class lists (paste names from the register).
 - **Assignments**: unit, title, dates, assessor and criteria (A.P1, B.M2, AB.D1 …). Paste criteria in bulk.
 - **Marking grid**: tap a cell to cycle Achieved ✓ / Not yet ✗ / Not assessed. Grades are worked out per learning aim:
-  Pass = all P achieved, Merit = all P + M, Distinction = all P + M + D. Retakes are capped at Pass.
+  Pass = all P achieved, Merit = all P + M, Distinction = all P + M + D, otherwise R (Referred). Retakes are capped at Pass.
 - **Learner feedback**: per-criterion comments, comment bank, overall feedback and action to improve, then
   download an assessment record (.html, printable) or copy the feedback text.
 - **Import from a brief** (published version): upload the brief (PDF, Word, text or photos) and Claude fills in the unit,
