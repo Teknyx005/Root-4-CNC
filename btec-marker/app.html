@@ -179,7 +179,7 @@ table.acc th { background: var(--surface-2); font-weight: 600 }
 </style>
 
 <header class="top"><div class="wrap">
-  <button class="brand" data-act="go" data-view="home"><span class="mk">BTEC</span> Marker</button>
+  <button class="brand" data-act="go" data-view="home"><span class="mk">BTEC L3</span> Marker</button>
   <nav class="nav" id="nav"></nav>
   <div class="save" id="save" data-s="ok"><span class="dot"></span><span id="saveText">Loading…</span></div>
 </div></header>
@@ -821,7 +821,7 @@ function aiError(e) {
   })[c] || `Something went wrong (${c || (e && e.message) || "error"}). Try again.`;
 }
 
-const BRIEF_PROMPT = `You are helping a UK further education engineering lecturer set up a BTEC assignment for marking.
+const BRIEF_PROMPT = `You are helping a UK further education engineering lecturer set up a Level 3 BTEC National assignment for marking. Write any text you produce in UK English.
 Below is an assignment brief (its extracted text, and possibly attached page images). Extract:
 - unit: the unit number as written, e.g. "Unit 9"
 - unitTitle: the unit title
@@ -873,6 +873,17 @@ function markPrompt(a) {
   const qs = arr(a.questions).map(q => `- [${q.ref}] ${q.text}${q.crit ? `\n  Evidence for: ${q.crit}` : ""}${q.model ? `\n  Expected answer: ${q.model}` : ""}`).join("\n");
   return `You are an experienced BTEC Engineering assessor at a UK further education college. You are drafting the marking of one learner's assignment for the lecturer, who is the assessor and makes the final decision.
 
+LEVEL: This is a Level 3 qualification (BTEC National, RQF Level 3; learners typically aged 16 to 19). Mark strictly to the Level 3 standard, not to Level 2 and not to degree level. At Level 3 a learner is expected to:
+- show detailed, accurate knowledge and understanding of engineering principles, using correct technical vocabulary;
+- apply theory to the practical context of the brief rather than giving generic answers;
+- carry out calculations accurately, showing method, formulae, substitution and correct SI units;
+- give reasons and justify decisions, with conclusions supported by evidence;
+- refer to relevant UK standards and legislation where appropriate (e.g. BS 8888, HASAWA 1974, PUWER 1998, COSHH).
+Interpret command verbs at Level 3: "describe" gives a clear account of features or steps; "explain" gives reasons, causes or purposes (how and why); "analyse" breaks something into its parts and examines how they relate and affect the outcome; "evaluate" weighs strengths and weaknesses or alternatives and reaches a supported judgement; "justify" gives reasons and evidence for a choice or conclusion.
+Work that only meets a Level 2 standard (superficial, listed, unexplained or generic) does not meet a Level 3 criterion.
+
+LANGUAGE: Write all output in UK English: British spelling and terms (e.g. analyse, organise, metre, litre, aluminium, colour, programme for a schedule but program for CNC code), SI units and UK conventions.
+
 ASSIGNMENT: ${a.unit || ""} ${a.unitTitle || ""} – ${a.title || ""}
 
 BRIEF:
@@ -895,13 +906,13 @@ How to mark:
 1. Read the whole submission, including any attached page images (handwriting, drawings, photos, screenshots).
 2. Mark each question individually, in order. Find the learner's answer, then cross-reference it: re-work every calculation and check the result and its units; check definitions, values, G and M codes, tolerances, materials, processes and safety statements against correct engineering practice, the expected answers and the guidance. Give each question a verdict: "correct", "partly", "incorrect", or "missing" (no answer found).
 3. Then decide each criterion from the questions that give evidence for it: "a" (achieved) only when those answers together meet every requirement of the criterion at the depth its command verb demands (describe < explain < analyse < evaluate/justify); otherwise "n". In "basis", explain how the question results led to the decision. Missing evidence is "n". Do not award a Merit or Distinction criterion for work that only meets the Pass verb.
-4. Write to the learner in the second person, in plain UK English. Be specific and say where in the work. Keep each text field brief.
+4. Write to the learner in the second person, in plain UK English, at a level a Level 3 learner understands. Be specific and say where in the work. Keep each text field brief.
 5. For anything incorrect, partly correct or missing, explain why and what a correct answer would say.
 
 Reply with only JSON in exactly this shape:
 {"questions":[{"ref":"Task 1a","question":"the question wording","criteria":["A.P1"],"where":"page or heading where the answer is","answer":"short summary of what the learner answered","verdict":"correct","strengths":"what is good and why","checks":[{"claim":"a statement or calculation the learner made","verdict":"correct","correct":"the correct statement or value if not correct, otherwise empty"}],"issues":[{"problem":"what is wrong or missing, and why","shouldSay":"what a correct answer would say"}],"feedback":"1-2 sentence comment to the learner on this question"}],
 "criteria":[{"code":"A.P1","outcome":"a","fromQuestions":["Task 1a"],"basis":"how the question results led to this decision","strengths":"what is good about the evidence","issues":[{"where":"question ref","problem":"what is missing for this criterion","shouldSay":"what is needed"}],"comment":"1-3 sentence assessor comment for this criterion"}],
-"overall":"2-4 sentences of overall feedback: strengths first, then the main improvements",
+"overall":"2-4 sentences of overall feedback: strengths first, then the main improvements, and whether the work as a whole is at Level 3 standard",
 "action":"specific actions to improve or to reach the next grade",
 "authenticity":"anything the assessor should check about authenticity (e.g. copied or AI-generated text, inconsistent style), or empty"}
 Rules: ${qs ? "mark every question listed above exactly once, using the same ref" : "cover every question or task part in the brief"}. Include every criterion code listed above exactly once, using the same code. "outcome" is "a" or "n". Question "verdict" is "correct", "partly", "incorrect" or "missing"; check "verdict" is "correct", "partly" or "incorrect". Use empty arrays when there is nothing to list. Up to 8 checks per question, most important first.`;
@@ -1037,7 +1048,7 @@ function aiPanel(a, l, mk) {
   const busy = aiJob && aiJob.kind === "mark" && aiJob.lid === l.id; const rv = reviewOf(a, l.id);
   return `<div class="panel">
     <div class="row between"><h2>Mark with Claude</h2>${rv ? `<span class="small muted">Last run ${esc(new Date(rv.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }))} on ${esc(arr(rv.files).join(", "))}</span>` : ""}</div>
-    <p class="small muted">Upload ${esc(l.name)}'s work. Claude checks every answer against the brief, the criteria and your marking guidance, then suggests an outcome and comments for each criterion. Nothing changes in the mark book until you accept it.</p>
+    <p class="small muted">Upload ${esc(l.name)}'s work. Claude marks it to the Level 3 BTEC National standard in UK English. It checks every answer against the brief, the criteria and your marking guidance, then suggests an outcome and comments for each criterion. Nothing changes in the mark book until you accept it.</p>
     ${a.briefName || a.guide ? "" : `<p class="note small">Tip: import the brief and add marking guidance on the Details &amp; criteria tab so Claude can check answers against them.</p>`}
     ${filePicker("workFile", !!aiJob)}
     <div class="row"><button class="btn primary" data-act="markWork" ${aiJob || !pending.workFile.length ? "disabled" : ""}>${rv ? "Mark again" : "Mark this work"}</button>

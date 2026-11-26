@@ -1,6 +1,6 @@
 # BTEC Marker
 
-A single-page app for marking BTEC assignments against Pass, Merit and Distinction criteria.
+A single-page app for marking Level 3 BTEC National assignments (marked to the Level 3 standard, feedback in UK English) against Pass, Merit and Distinction criteria.
 
 - **Groups**: reusable class lists (paste names from the register).
 - **Assignments**: unit, title, dates, assessor and criteria (A.P1, B.M2, AB.D1 …). Paste criteria in bulk.
