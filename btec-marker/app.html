@@ -168,7 +168,7 @@ table.acc th { background: var(--surface-2); font-weight: 600 }
 .q-row .q-body { display: grid; gap: 6px; min-width: 0 }
 .q-row textarea { min-height: 42px }
 .checks { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: .88rem }
-.checks li { display: flex; gap: 8px; align-items: baseline }
+.checks li { display: flex; gap: 8px; align-items: baseline } .checks li > span:last-child { min-width: 0 }
 .basis { margin: 0; font-size: .88rem; color: var(--muted) }
 @media (max-width: 560px) { .q-row { grid-template-columns: 1fr } .q-row .btn { justify-self: end } }
 @media (max-width: 560px) {
@@ -912,11 +912,11 @@ How to mark:
 2. Mark each question individually, in order. Find the learner's answer, then cross-reference it: re-work every calculation and check the result and its units; check definitions, values, G and M codes, tolerances, materials, processes and safety statements against correct engineering practice, the expected answers and the guidance. Give each question a verdict: "correct", "partly", "incorrect", or "missing" (no answer found).
 3. Then decide each criterion from the questions that give evidence for it: "a" (achieved) only when those answers together meet every requirement of the criterion at the depth its command verb demands (describe < explain < analyse < evaluate/justify); otherwise "n". In "basis", explain how the question results led to the decision. Missing evidence is "n". Do not award a Merit or Distinction criterion for work that only meets the Pass verb.
 4. Write to the learner in the second person, in plain UK English, at a level a Level 3 learner understands. Be specific and say where in the work. Keep each text field brief.
-5. For anything incorrect, partly correct or missing, explain why and what a correct answer would say.
+5. For anything incorrect, partly correct or missing, say what is wrong or missing and why it matters, then GUIDE the learner without giving the answer. Everything the learner reads ("problem", "hint", "feedback", "comment", "strengths", "overall", "action") must never state the correct answer, value, calculation result, code or wording, and must never repeat the expected answers or marking guidance above. Guide instead: point to the concept, formula, unit conversion, standard, process step or part of their own work to revisit, or ask a question that leads them to spot the error themselves (e.g. "Check the units you used for the cutter diameter in your spindle speed calculation", not "It should be 2,387 rev/min"). Put the correct answer only in "assessorNote", which the learner never sees.
 
 Reply with only JSON in exactly this shape:
-{"questions":[{"ref":"Task 1a","question":"the question wording","criteria":["A.P1"],"where":"page or heading where the answer is","answer":"short summary of what the learner answered","verdict":"correct","strengths":"what is good and why","checks":[{"claim":"a statement or calculation the learner made","verdict":"correct","correct":"the correct statement or value if not correct, otherwise empty"}],"issues":[{"problem":"what is wrong or missing, and why","shouldSay":"what a correct answer would say"}],"feedback":"1-2 sentence comment to the learner on this question"}],
-"criteria":[{"code":"A.P1","outcome":"a","fromQuestions":["Task 1a"],"basis":"how the question results led to this decision","strengths":"what is good about the evidence","issues":[{"where":"question ref","problem":"what is missing for this criterion","shouldSay":"what is needed"}],"comment":"1-3 sentence assessor comment for this criterion"}],
+{"questions":[{"ref":"Task 1a","question":"the question wording","criteria":["A.P1"],"where":"page or heading where the answer is","answer":"short summary of what the learner answered","verdict":"correct","strengths":"what is good and why","checks":[{"claim":"a statement or calculation the learner made","verdict":"correct","hint":"if not correct: a guiding prompt that helps the learner find the error themselves, without stating the correct value; otherwise empty","assessorNote":"if not correct: the correct statement or value, for the assessor only; otherwise empty"}],"issues":[{"problem":"what is wrong or missing, without giving the answer","hint":"guidance that points the learner to what to revisit or think about, without giving the answer","assessorNote":"what a correct answer would include, for the assessor only"}],"feedback":"1-2 sentence comment to the learner on this question, without giving the answer"}],
+"criteria":[{"code":"A.P1","outcome":"a","fromQuestions":["Task 1a"],"basis":"how the question results led to this decision","strengths":"what is good about the evidence","issues":[{"where":"question ref","problem":"what is missing for this criterion, without giving the answer","hint":"guidance on what to develop, without giving the answer","assessorNote":"what is needed, for the assessor only"}],"comment":"1-3 sentence assessor comment for this criterion"}],
 "overall":"2-4 sentences of overall feedback: strengths first, then the main improvements, and whether the work as a whole is at Level 3 standard",
 "action":"specific actions to improve or to reach the next grade",
 "authenticity":"anything the assessor should check about authenticity (e.g. copied or AI-generated text, inconsistent style), or empty"}
@@ -930,10 +930,14 @@ function aiComment(r) {
   const parts = [];
   if (str(r.comment).trim()) parts.push(str(r.comment).trim());
   if (str(r.strengths).trim()) parts.push("What's good: " + str(r.strengths).trim());
-  for (const i of arr(r.issues)) if (i && str(i.problem).trim()) parts.push("To improve: " + (i.where ? `(${str(i.where)}) ` : "") + str(i.problem).trim() + (str(i.shouldSay).trim() ? " It should say: " + str(i.shouldSay).trim() : ""));
+  for (const i of arr(r.issues)) if (i && str(i.problem).trim()) parts.push("To improve: " + (i.where ? `(${str(i.where)}) ` : "") + str(i.problem).trim() + (hintOf(i) ? " Think about: " + hintOf(i) : ""));
   return parts.join("\n");
 }
 
+// Learner-facing guidance never includes the answer; the answer goes to the assessor only.
+const hintOf = x => str(x && x.hint).trim();
+const noteOf = x => str(x && (x.assessorNote || x.shouldSay || x.correct)).trim();   // older reviews used shouldSay / correct
+const noteHtml = x => noteOf(x) ? `<div class="small muted"><b>For you only (not added to feedback):</b> ${esc(noteOf(x))}</div>` : "";
 const QV = { c: { word: "Correct", sym: "✓" }, p: { word: "Partly correct", sym: "◐" }, i: { word: "Incorrect", sym: "✗" }, m: { word: "Missing", sym: "–" } };
 const verdictKey = v => ({ correct: "c", partly: "p", incorrect: "i", missing: "m" })[str(v).toLowerCase()] || "i";
 const normRef = r => str(r).toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -944,8 +948,8 @@ function qComment(q) {
   const parts = [];
   if (str(q.feedback).trim()) parts.push(str(q.feedback).trim());
   if (str(q.strengths).trim()) parts.push("What's good: " + str(q.strengths).trim());
-  for (const c of arr(q.checks)) if (c && verdictKey(c.verdict) !== "c" && str(c.claim).trim()) parts.push(`Check: "${str(c.claim).trim()}"${str(c.correct).trim() ? " should be " + str(c.correct).trim() : " is not correct"}.`);
-  for (const i of arr(q.issues)) if (i && str(i.problem).trim()) parts.push("To improve: " + str(i.problem).trim() + (str(i.shouldSay).trim() ? " It should say: " + str(i.shouldSay).trim() : ""));
+  for (const c of arr(q.checks)) if (c && verdictKey(c.verdict) !== "c" && str(c.claim).trim()) parts.push(`Check again: "${str(c.claim).trim()}".${hintOf(c) ? " " + hintOf(c) : ""}`);
+  for (const i of arr(q.issues)) if (i && str(i.problem).trim()) parts.push("To improve: " + str(i.problem).trim() + (hintOf(i) ? " Think about: " + hintOf(i) : ""));
   return parts.join("\n");
 }
 function applyQ(a, mk, q) { const aq = matchQ(a, q.ref); if (!aq) return false; (mk.q ||= {})[aq.id] = { v: verdictKey(q.verdict), fb: qComment(q) }; return true; }
@@ -989,9 +993,9 @@ function qCard(a, mk, q, i) {
       ${aq ? `<button class="btn" data-act="acceptQAI" data-i="${i}" ${used ? "disabled" : ""}>${used ? "Used" : "Use this"}</button>` : ""}</div>
     ${str(q.question).trim() && !aq ? `<p class="small muted">${esc(q.question)}</p>` : ""}
     ${str(q.answer).trim() ? `<p><b>Learner's answer${q.where ? ` (${esc(q.where)})` : ""}:</b> ${esc(q.answer)}</p>` : ""}
-    ${arr(q.checks).length ? `<ul class="checks">${arr(q.checks).filter(Boolean).map(c => { const ck = verdictKey(c.verdict); return `<li>${qvChip(ck, QV[ck].word)}<span>${esc(c.claim)}${ck !== "c" && str(c.correct).trim() ? ` <b>→ ${esc(c.correct)}</b>` : ""}</span></li>`; }).join("")}</ul>` : ""}
+    ${arr(q.checks).length ? `<ul class="checks">${arr(q.checks).filter(Boolean).map(c => { const ck = verdictKey(c.verdict); return `<li>${qvChip(ck, QV[ck].word)}<span>${esc(c.claim)}${ck !== "c" && hintOf(c) ? `<div class="should"><b>Guidance:</b> ${esc(hintOf(c))}</div>` : ""}${ck !== "c" ? noteHtml(c) : ""}</span></li>`; }).join("")}</ul>` : ""}
     ${str(q.strengths).trim() ? `<p class="good"><b>What's good:</b> ${esc(q.strengths)}</p>` : ""}
-    ${arr(q.issues).length ? `<ul class="issues">${arr(q.issues).filter(Boolean).map(x => `<li>${esc(x.problem)}${str(x.shouldSay).trim() ? `<div class="should"><b>It should say:</b> ${esc(x.shouldSay)}</div>` : ""}</li>`).join("")}</ul>` : ""}
+    ${arr(q.issues).length ? `<ul class="issues">${arr(q.issues).filter(Boolean).map(x => `<li>${esc(x.problem)}${hintOf(x) ? `<div class="should"><b>Guidance:</b> ${esc(hintOf(x))}</div>` : ""}${noteHtml(x)}</li>`).join("")}</ul>` : ""}
     ${str(q.feedback).trim() ? `<p>${esc(q.feedback)}</p>` : ""}
   </div>`;
 }
@@ -1079,7 +1083,7 @@ function reviewHtml(a, rv, mk) {
       ${str(r.basis).trim() ? `<p class="basis">${esc(r.basis)}</p>` : ""}
       ${str(r.comment).trim() ? `<p>${esc(r.comment)}</p>` : ""}
       ${str(r.strengths).trim() ? `<p class="good"><b>What's good:</b> ${esc(r.strengths)}</p>` : ""}
-      ${arr(r.issues).length ? `<ul class="issues">${arr(r.issues).map(i => `<li>${i && i.where ? `<span class="where">${esc(i.where)}</span><br>` : ""}${esc(i && i.problem)}${i && str(i.shouldSay).trim() ? `<div class="should"><b>It should say:</b> ${esc(i.shouldSay)}</div>` : ""}</li>`).join("")}</ul>` : ""}
+      ${arr(r.issues).length ? `<ul class="issues">${arr(r.issues).map(i => `<li>${i && i.where ? `<span class="where">${esc(i.where)}</span><br>` : ""}${esc(i && i.problem)}${hintOf(i) ? `<div class="should"><b>Guidance:</b> ${esc(hintOf(i))}</div>` : ""}${noteHtml(i)}</li>`).join("")}</ul>` : ""}
     </div>`;
   }).join("");
   const acc = arr(res.accuracy).filter(Boolean);
@@ -1094,7 +1098,7 @@ function reviewHtml(a, rv, mk) {
     <div class="row between"><h3>${qres.length ? "How the questions feed the criteria" : "Suggested outcomes"}</h3><button class="btn primary" data-act="acceptAllAI" data-confirm="Tap again: replaces outcomes, comments and feedback">Accept all suggestions</button></div>
     <div class="ai-list">${rows}</div>
     ${acc.length ? `<details ${wrong ? "open" : ""}><summary><b>Answer checks</b> <span class="small muted">${acc.length} checked · ${wrong} need correcting</span></summary>
-      <div class="scroll" style="margin-top:10px"><table class="acc"><thead><tr><th>Result</th><th>What the learner said</th><th>Why</th><th>Correct answer</th></tr></thead><tbody>
+      <div class="scroll" style="margin-top:10px"><table class="acc"><thead><tr><th>Result</th><th>What the learner said</th><th>Why</th><th>Correct answer (for you only)</th></tr></thead><tbody>
       ${acc.map(x => { const v = verdict(x.verdict); return `<tr><td><span class="v ${v}">${v === "correct" ? "Correct" : v === "partly" ? "Partly" : "Incorrect"}</span></td><td>${x.where ? `<span class="where">${esc(x.where)}</span><br>` : ""}${esc(x.claim)}</td><td>${esc(x.explanation)}</td><td>${esc(x.correct)}</td></tr>`; }).join("")}
       </tbody></table></div></details>` : ""}
     ${str(res.overall).trim() || str(res.action).trim() ? `<div class="stack"><h3>Suggested feedback</h3>${str(res.overall).trim() ? `<p style="margin:0">${esc(res.overall)}</p>` : ""}${str(res.action).trim() ? `<p style="margin:0"><b>Action to improve:</b> ${esc(res.action)}</p>` : ""}<div><button class="btn" data-act="acceptFbAI">Use as feedback</button></div></div>` : ""}
