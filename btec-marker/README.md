@@ -30,6 +30,10 @@ A single-page app for marking Level 3 BTEC National assignments (marked to the L
   overall comment followed by a "Criteria feedback" section (each criterion's outcome and comment), ready to paste into
   the assessment record. "Update criteria comments" rebuilds that section after you edit criterion comments, and
   "Copy overall feedback" copies the whole box.
+- **Missing Merit and Distinction criteria**: an M or D criterion with no evidence submitted is marked Missing (a solid
+  red cell). It can't be achieved, including on a resubmission or retake: the app won't change it to Achieved, and
+  re-marking keeps it Missing. Claude only suggests Missing for M or D criteria with no attempt at all, and gives no
+  hints for them. Pass criteria are never Missing (they stay Not yet, so they can be resubmitted).
 - **Exports**: CSV of the grid per assignment, and a full JSON backup / restore.
 
 ## Using it

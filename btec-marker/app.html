@@ -101,6 +101,7 @@ table.mk thead .name { background: var(--surface-2); z-index: 2 }
 .cell { width: 40px; height: 36px; border-radius: var(--r); border: 1px dashed var(--line); background: none; cursor: pointer; font: 600 1rem var(--f-mono); color: var(--muted) }
 .cell[data-v="a"] { background: var(--g-d-soft); color: var(--g-d); border: 1px solid var(--g-d) }
 .cell[data-v="n"] { background: var(--g-u-soft); color: var(--g-u); border: 1px solid var(--g-u) }
+.cell[data-v="x"] { background: var(--g-u); color: #fff; border: 1px solid var(--g-u) }
 .legend { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none }
 .legend li { display: grid; grid-template-columns: 64px 1fr; gap: 10px; font-size: .9rem }
 .legend code, .code { font: 600 .82rem var(--f-mono) }
@@ -146,7 +147,7 @@ table.mk thead .name { background: var(--surface-2); z-index: 2 }
 .ai-crit { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--line) }
 .ai-crit p { margin: 0 }
 .sug { font: 600 .72rem var(--f-mono); padding: 2px 6px; border-radius: 3px; margin-left: 6px; letter-spacing: .03em }
-.sug.a { background: var(--g-d-soft); color: var(--g-d) } .sug.n { background: var(--g-u-soft); color: var(--g-u) }
+.sug.a { background: var(--g-d-soft); color: var(--g-d) } .sug.n { background: var(--g-u-soft); color: var(--g-u) } .sug.x { background: var(--g-u); color: #fff }
 .good { border-left: 3px solid var(--g-d); padding-left: 10px }
 .issues { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px }
 .issues li { border-left: 3px solid var(--g-u); padding-left: 10px }
@@ -205,6 +206,12 @@ const levelOf = code => { const m = String(code || "").match(/([PMD])\s*\d+\s*$/
 const aimsOf = code => { const m = String(code || "").match(/^\s*([A-Z]+)\s*\./i); return m ? m[1].toUpperCase().split("") : ["*"]; };
 const ORDER = { "": -1, R: 0, P: 1, M: 2, D: 3 };
 
+// "x" = Missing: no evidence submitted for a Merit or Distinction criterion, so it can't be awarded, now or on resubmission.
+const canMiss = c => ["M", "D"].includes(levelOf(c.code));
+const outKey = (r, c) => r.outcome === "a" ? "a" : (r.outcome === "x" && canMiss(c)) ? "x" : "n";
+const OUT_WORD = { a: "Achieved", n: "Not yet achieved", x: "Missing – cannot be achieved" };
+// Accepting a new suggestion never turns a criterion that was missing at first submission into anything else on a resubmission or retake.
+const setOut = (mk, c, v) => { if (mk.c[c.id] === "x" && (mk.attempt || "first") !== "first") return false; mk.c[c.id] = v; return true; };
 function aimGrades(asg, mk) {
   const aims = {};
   for (const c of asg.criteria) {
@@ -395,7 +402,7 @@ function gridTab(a) {
   const s = stats(a);
   return `
     <div class="row between">
-      <div class="keys"><span><span class="cell" data-v="a">✓</span>Achieved</span><span><span class="cell" data-v="n">✗</span>Not yet</span><span><span class="cell"></span>Not assessed</span><span>Tap a cell to change it. Tap a name for feedback.</span></div>
+      <div class="keys"><span><span class="cell" data-v="a">✓</span>Achieved</span><span><span class="cell" data-v="n">✗</span>Not yet</span><span><span class="cell" data-v="x">–</span>Missing (M/D not submitted)</span><span><span class="cell"></span>Not assessed</span><span>Tap a cell to change it. Tap a name for feedback.</span></div>
       <div class="row"><span class="small muted">${s.marked}/${s.total} marked</span><button class="btn" data-act="csv">Export CSV</button></div>
     </div>
     <div class="scroll"><table class="mk">
@@ -404,7 +411,7 @@ function gridTab(a) {
         const mk = a.marks?.[l.id];
         return `<tr><td class="name"><button class="lname" data-act="openLearner" data-lid="${l.id}"><span>${esc(l.name)}</span>
           ${mk && mk.attempt !== "first" ? `<span><span class="att ${mk.attempt}">${mk.attempt === "resub" ? "Resubmission" : "Retake"}</span></span>` : ""}</button></td>
-          ${a.criteria.map(c => { const v = mk?.c?.[c.id] || ""; return `<td><button class="cell" data-act="cycle" data-lid="${l.id}" data-cid="${c.id}" data-v="${v}" aria-label="${esc(l.name + " " + c.code + ": " + (v === "a" ? "achieved" : v === "n" ? "not yet achieved" : "not assessed"))}">${v === "a" ? "✓" : v === "n" ? "✗" : ""}</button></td>`; }).join("")}
+          ${a.criteria.map(c => { const v = mk?.c?.[c.id] || ""; return `<td><button class="cell" data-act="cycle" data-lid="${l.id}" data-cid="${c.id}" data-v="${v}" aria-label="${esc(l.name + " " + c.code + ": " + (v === "a" ? "achieved" : v === "n" ? "not yet achieved" : v === "x" ? "missing, cannot be achieved" : "not assessed"))}">${v === "a" ? "✓" : v === "n" ? "✗" : v === "x" ? "–" : ""}</button></td>`; }).join("")}
           <td style="white-space:nowrap">${gradeChips(aimGrades(a, mk))}</td></tr>`; }).join("")}
       </tbody></table></div>
     <div class="panel"><h3>Criteria</h3><ul class="legend">${a.criteria.map(c => `<li><code class="lv-${levelOf(c.code)}">${esc(c.code)}</code><span>${esc(c.text)}</span></li>`).join("")}</ul>
@@ -482,7 +489,7 @@ function vLearner() {
     <div class="panel"><h2>Criteria</h2><div>${a.criteria.map(c => { const v = mk.c[c.id] || ""; return `
       <div class="fb-crit">
         <div class="row between"><div><span class="code lv-${levelOf(c.code)}">${esc(c.code)}</span> <span>${esc(c.text)}</span>${qFeed(a, mk, c)}</div>
-          <div class="seg" role="group" aria-label="${esc(c.code)} outcome">${[["a", "Achieved"], ["n", "Not yet"], ["", "Not assessed"]].map(([k, t]) => `<button data-act="setCrit" data-cid="${c.id}" data-v="${k}" aria-pressed="${v === k}">${t}</button>`).join("")}</div></div>
+          <div class="seg" role="group" aria-label="${esc(c.code)} outcome">${[["a", "Achieved"], ["n", "Not yet"], ...(canMiss(c) ? [["x", "Missing"]] : []), ["", "Not assessed"]].map(([k, t]) => `<button data-act="setCrit" data-cid="${c.id}" data-v="${k}" aria-pressed="${v === k}">${t}</button>`).join("")}</div></div>
         <textarea id="cc-${c.id}" data-bind="cc:${c.id}" rows="2" placeholder="Comment on the evidence for ${esc(c.code)}">${esc(mk.cc[c.id])}</textarea>
         <div>${bankSel("cc-" + c.id)}</div>
       </div>`; }).join("")}</div></div>
@@ -569,8 +576,12 @@ const actions = {
   openAssignment: t => go({ name: "assignment", id: t.dataset.id }),
   tab: t => go({ name: "assignment", id: view.id, tab: t.dataset.tab }),
   openLearner: t => { if (t.dataset.lid) go({ name: "learner", id: view.id, lid: t.dataset.lid }); },
-  cycle: t => { const a = docs[view.id]; const mk = markOf(a, t.dataset.lid); const v = mk.c[t.dataset.cid] || ""; mk.c[t.dataset.cid] = v === "" ? "a" : v === "a" ? "n" : ""; if (!mk.ass && mk.c[t.dataset.cid]) mk.ass = today(); persist(a); render(); },
-  setCrit: t => { const a = docs[view.id]; const mk = markOf(a, view.lid); mk.c[t.dataset.cid] = t.dataset.v; if (!mk.ass && t.dataset.v) mk.ass = today(); persist(a); render(); },
+  cycle: t => { const a = docs[view.id]; const mk = markOf(a, t.dataset.lid); const c = a.criteria.find(x => x.id === t.dataset.cid); const v = mk.c[t.dataset.cid] || "";
+    if (v === "x" && (mk.attempt || "first") !== "first") return toast(`${c.code} was missing at first submission, so it can't be achieved on a ${mk.attempt === "retake" ? "retake" : "resubmission"}.`);
+    mk.c[t.dataset.cid] = v === "" ? "a" : v === "a" ? "n" : (v === "n" && canMiss(c)) ? "x" : ""; if (!mk.ass && mk.c[t.dataset.cid]) mk.ass = today(); persist(a); render(); },
+  setCrit: t => { const a = docs[view.id]; const mk = markOf(a, view.lid); const c = a.criteria.find(x => x.id === t.dataset.cid);
+    if (mk.c[c.id] === "x" && t.dataset.v !== "x" && (mk.attempt || "first") !== "first") return toast(`${c.code} was missing at first submission, so it can't be achieved on a ${mk.attempt === "retake" ? "retake" : "resubmission"}.`);
+    mk.c[t.dataset.cid] = t.dataset.v; if (!mk.ass && t.dataset.v) mk.ass = today(); persist(a); render(); },
   addCrit: () => { const a = docs[view.id]; a.criteria.push({ id: newId("c"), code: "", text: "" }); persist(a); render(); },
   delCrit: t => { const a = docs[view.id]; a.criteria = a.criteria.filter(c => c.id !== t.dataset.cid); persist(a); render(); },
   pasteCrit: () => { const a = docs[view.id]; const add = parseCritLines($("#pasteCrit").value); if (!add.length) return toast("Paste at least one line, for example: A.P1 Explain the …"); a.criteria.push(...add); persist(a); render(); toast(`Added ${add.length} criteria`); },
@@ -607,9 +618,9 @@ const actions = {
   acceptBatch: () => { const a = docs[batch.asgId]; let n = 0; for (const r of batch.rows) if (r.status === "Done" && r.lid) { acceptReview(a, r.lid); n++; } batch.accepted = true; render(); toast(`Accepted suggestions for ${n} learners. Check each one before you sign off.`); },
   discardBrief: () => { briefPreview = null; render(); },
   applyBrief: t => applyBrief(t.dataset.mode),
-  acceptAI: t => { const a = docs[view.id]; const c = a.criteria.find(x => x.id === t.dataset.cid); const r = c && findRes(reviewOf(a, view.lid), c); if (!r) return; const mk = markOf(a, view.lid); mk.c[c.id] = r.outcome === "a" ? "a" : "n"; mk.cc[c.id] = aiComment(r); if (!mk.ass) mk.ass = today(); persist(a); render(); },
+  acceptAI: t => { const a = docs[view.id]; const c = a.criteria.find(x => x.id === t.dataset.cid); const r = c && findRes(reviewOf(a, view.lid), c); if (!r) return; const mk = markOf(a, view.lid); setOut(mk, c, outKey(r, c)); mk.cc[c.id] = aiComment(r); if (!mk.ass) mk.ass = today(); persist(a); render(); },
   acceptAllAI: () => { const a = docs[view.id]; const rv = reviewOf(a, view.lid); if (!rv) return; const mk = markOf(a, view.lid); let n = 0;
-    for (const c of a.criteria) { const r = findRes(rv, c); if (r) { mk.c[c.id] = r.outcome === "a" ? "a" : "n"; mk.cc[c.id] = aiComment(r); n++; } }
+    for (const c of a.criteria) { const r = findRes(rv, c); if (r) { setOut(mk, c, outKey(r, c)); mk.cc[c.id] = aiComment(r); n++; } }
     for (const q of arr((rv.result || {}).questions)) if (q && str(q.ref).trim()) applyQ(a, mk, q);
     const res = rv.result || {}; mk.fb = withCriteria(a, mk, str(res.overall).trim()); if (res.action) mk.ff = String(res.action); if (!mk.ass) mk.ass = today();
     persist(a); render(); toast(`Accepted suggestions for ${n} criteria. Check them before you sign off.`); },
@@ -712,7 +723,7 @@ function buildCsv(a) {
   const head = ["Learner", "Submission", ...a.criteria.map(c => c.code), ...aimKeys.map(k => k === "*" ? "Grade" : "Aim " + k + " grade"), ...arr(a.questions).map(q => q.ref), "Submitted", "Assessed", "Overall feedback", "Action to improve"];
   const rows = learnersOf(a).map(l => {
     const mk = a.marks?.[l.id] || { c: {} }; const g = aimGrades(a, mk);
-    return [l.name, { first: "First", resub: "Resubmission", retake: "Retake" }[mk.attempt || "first"], ...a.criteria.map(c => ({ a: "Achieved", n: "Not yet" }[mk.c[c.id]] || "")), ...aimKeys.map(k => gradeWord(g[k]) === "Not marked" ? "" : gradeWord(g[k])), ...arr(a.questions).map(q => { const r = (mk.q || {})[q.id]; return r && QV[r.v] ? QV[r.v].word : ""; }), mk.sub || "", mk.ass || "", mk.fb || "", mk.ff || ""];
+    return [l.name, { first: "First", resub: "Resubmission", retake: "Retake" }[mk.attempt || "first"], ...a.criteria.map(c => ({ a: "Achieved", n: "Not yet", x: "Missing" }[mk.c[c.id]] || "")), ...aimKeys.map(k => gradeWord(g[k]) === "Not marked" ? "" : gradeWord(g[k])), ...arr(a.questions).map(q => { const r = (mk.q || {})[q.id]; return r && QV[r.v] ? QV[r.v].word : ""; }), mk.sub || "", mk.ass || "", mk.fb || "", mk.ff || ""];
   });
   return "﻿" + [head, ...rows].map(r => r.map(csvCell).join(",")).join("\r\n");
 }
@@ -720,7 +731,7 @@ function buildFeedbackText(a, l) {
   const mk = markOf(a, l.id); const g = aimGrades(a, mk);
   const lines = [`${a.unit}${a.unitTitle ? " " + a.unitTitle : ""}: ${a.title}`, `Learner: ${l.name}`, ""];
   if (arr(a.questions).length) { lines.push("", "Questions:"); for (const q of a.questions) { const r = (mk.q || {})[q.id] || {}; lines.push(`${q.ref} ${QV[r.v] ? QV[r.v].word : "Not marked"}${r.fb ? " – " + r.fb.replace(/\n/g, " ") : ""}`); } lines.push("", "Criteria:"); }
-  for (const c of a.criteria) lines.push(`${c.code} ${({ a: "Achieved", n: "Not yet achieved" }[mk.c[c.id]] || "Not assessed")}${mk.cc[c.id] ? " – " + mk.cc[c.id] : ""}`);
+  for (const c of a.criteria) lines.push(`${c.code} ${OUT_WORD[mk.c[c.id]] || "Not assessed"}${mk.cc[c.id] ? " – " + mk.cc[c.id] : ""}`);
   lines.push("", "Grade: " + Object.entries(g).map(([k, v]) => (k === "*" ? "" : "Aim " + k + ": ") + gradeWord(v)).join(", "));
   if (overallPart(mk.fb)) lines.push("", "Feedback: " + overallPart(mk.fb));   // criteria are already listed above
   if (mk.ff) lines.push("", "Action to improve: " + mk.ff);
@@ -737,7 +748,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:6p
 <p style="margin:0;color:#555">${esc(s.centre || "")}</p><h1>Assessment record</h1>
 <table>${row("Learner", l.name)}${row("Unit", (a.unit || "") + (a.unitTitle ? " – " + a.unitTitle : ""))}${row("Assignment", a.title)}${row("Assessor", a.assessor)}${row("Submission", att)}${row("Issue date", fmtDate(a.issued))}${row("Hand-in deadline", fmtDate(a.due))}${row("Date submitted", fmtDate(mk.sub))}${row("Date assessed", fmtDate(mk.ass))}</table>
 <h2>Criteria</h2><table class="c"><tr><th style="width:70px">Code</th><th>Criterion</th><th style="width:90px">Achieved?</th><th>Assessor comments</th></tr>
-${a.criteria.map(c => { const v = mk.c[c.id]; return `<tr><td><b>${esc(c.code)}</b></td><td>${esc(c.text)}</td><td class="${v === "a" ? "y" : v === "n" ? "n" : ""}">${v === "a" ? "Yes" : v === "n" ? "Not yet" : "–"}</td><td>${esc(mk.cc[c.id] || "")}</td></tr>`; }).join("")}</table>
+${a.criteria.map(c => { const v = mk.c[c.id]; return `<tr><td><b>${esc(c.code)}</b></td><td>${esc(c.text)}</td><td class="${v === "a" ? "y" : v === "n" || v === "x" ? "n" : ""}">${v === "a" ? "Yes" : v === "n" ? "Not yet" : v === "x" ? "Missing – cannot be achieved" : "–"}</td><td>${esc(mk.cc[c.id] || "")}</td></tr>`; }).join("")}</table>
 ${arr(a.questions).length ? `<h2>Questions</h2><table class="c"><tr><th style="width:80px">Question</th><th>Question</th><th style="width:90px">Evidence for</th><th style="width:90px">Result</th><th>Comments</th></tr>${a.questions.map(q => { const r = (mk.q || {})[q.id] || {}; return `<tr><td><b>${esc(q.ref)}</b></td><td>${esc(q.text)}</td><td>${esc(q.crit)}</td><td class="${r.v === "c" ? "y" : r.v ? "n" : ""}">${esc(QV[r.v] ? QV[r.v].word : "–")}</td><td>${esc(r.fb || "")}</td></tr>`; }).join("")}</table>` : ""}
 <h2>Grade</h2><table>${Object.entries(g).map(([k, v]) => row(k === "*" ? "Grade" : "Learning aim " + k, gradeWord(v))).join("")}</table>
 <h2>Assessor feedback</h2><div class="box">${esc(mk.fb || "")}</div>
@@ -947,7 +958,7 @@ Reply with only JSON in exactly this shape:
 "overall":"2-4 sentences of overall feedback: strengths first, then the main improvements, and whether the work as a whole is at Level 3 standard",
 "action":"specific actions to improve or to reach the next grade",
 "authenticity":"anything the assessor should check about authenticity (e.g. copied or AI-generated text, inconsistent style), or empty"}
-Rules: ${qs ? "mark every question listed above exactly once, using the same ref" : "cover every question or task part in the brief"}. Include every criterion code listed above exactly once, using the same code. "outcome" is "a" or "n". Question "verdict" is "correct", "partly", "incorrect" or "missing"; check "verdict" is "correct", "partly" or "incorrect". Use empty arrays when there is nothing to list. Up to 8 checks per question, most important first.${nameFromFileName ? `
+Rules: ${qs ? "mark every question listed above exactly once, using the same ref" : "cover every question or task part in the brief"}. Include every criterion code listed above exactly once, using the same code. "outcome" is "a" (achieved), "n" (not yet achieved) or "x" (missing). Use "x" only for a Merit (M) or Distinction (D) criterion when the learner has submitted no evidence for it at all (the task was not attempted or left blank); a missing Merit or Distinction criterion cannot be achieved, including on resubmission, so for "x" the comment states that no evidence was submitted and the criterion cannot be awarded, with no hints or guidance on how to achieve it and an empty "issues" list; "overall" and "action" must not suggest working towards a missing criterion. If there is some attempt, however weak, use "n". Never use "x" for a Pass criterion. Question "verdict" is "correct", "partly", "incorrect" or "missing"; check "verdict" is "correct", "partly" or "incorrect". Use empty arrays when there is nothing to list. Up to 8 checks per question, most important first.${nameFromFileName ? `
 
 LEARNER NAME: This file is one learner's submission. Its file name is "${nameFromFileName}". Find the learner's full name from a cover sheet, header, footer, declaration or the file name, and add it to the JSON as a top-level field "learnerName" (forename then surname). Use an empty string if you cannot find it. Do not guess a name.` : ""}`;
 }
@@ -962,9 +973,9 @@ function withCriteria(a, mk, overall, rv) {
   for (const c of a.criteria) {
     const r = rv ? findRes(rv, c) : null;
     const comment = str(mk.cc[c.id]).trim() || (r ? aiComment(r) : "");
-    const v = mk.c[c.id] || (r ? (r.outcome === "a" ? "a" : "n") : "");
+    const v = mk.c[c.id] || (r ? outKey(r, c) : "");
     if (!comment && !v) continue;
-    lines.push(`${c.code} – ${({ a: "Achieved", n: "Not yet achieved" })[v] || "Not assessed"}${comment ? ":\n" + comment : ""}`);
+    lines.push(`${c.code} – ${OUT_WORD[v] || "Not assessed"}${comment ? ":\n" + comment : ""}`);
   }
   return [overall, lines.length ? CRIT_HEAD + "\n\n" + lines.join("\n\n") : ""].filter(Boolean).join("\n\n");
 }
@@ -1118,9 +1129,9 @@ function reviewHtml(a, rv, mk) {
   const rows = a.criteria.map(c => {
     const r = findRes(rv, c);
     if (!r) return `<div class="ai-crit"><div><span class="code lv-${levelOf(c.code)}">${esc(c.code)}</span> <span class="small muted">No suggestion for this criterion.</span></div></div>`;
-    const sug = r.outcome === "a" ? "a" : "n"; const used = (mk.c[c.id] || "") === sug && (mk.cc[c.id] || "") === aiComment(r);
+    const sug = outKey(r, c); const used = (mk.c[c.id] || "") === sug && (mk.cc[c.id] || "") === aiComment(r);
     return `<div class="ai-crit">
-      <div class="row between"><div><span class="code lv-${levelOf(c.code)}">${esc(c.code)}</span><span class="sug ${sug}">${sug === "a" ? "Suggest: Achieved" : "Suggest: Not yet"}</span></div>
+      <div class="row between"><div><span class="code lv-${levelOf(c.code)}">${esc(c.code)}</span><span class="sug ${sug}">${sug === "a" ? "Suggest: Achieved" : sug === "x" ? "Suggest: Missing" : "Suggest: Not yet"}</span></div>
         <button class="btn" data-act="acceptAI" data-cid="${c.id}" ${used ? "disabled" : ""}>${used ? "Used" : "Use this"}</button></div>
       ${arr(r.fromQuestions).length ? `<div class="feed">From ${arr(r.fromQuestions).map(ref => { const q = qByRef[normRef(ref)]; return qvChip(q ? verdictKey(q.verdict) : "", str(ref)); }).join("")}</div>` : ""}
       ${str(r.basis).trim() ? `<p class="basis">${esc(r.basis)}</p>` : ""}
@@ -1173,12 +1184,12 @@ function findLearner(g, name) {
     || null;
 }
 function suggestedMark(a, data) {
-  const c = {}; for (const cr of a.criteria) { const r = arr(data.criteria).find(x => x && normCode(x.code) === normCode(cr.code)); c[cr.id] = r ? (r.outcome === "a" ? "a" : "n") : ""; }
+  const c = {}; for (const cr of a.criteria) { const r = arr(data.criteria).find(x => x && normCode(x.code) === normCode(cr.code)); c[cr.id] = r ? outKey(r, cr) : ""; }
   return { c, attempt: "first" };
 }
 function acceptReview(a, lid) {
   const rv = reviewOf(a, lid); if (!rv) return; const mk = markOf(a, lid);
-  for (const c of a.criteria) { const r = findRes(rv, c); if (r) { mk.c[c.id] = r.outcome === "a" ? "a" : "n"; mk.cc[c.id] = aiComment(r); } }
+  for (const c of a.criteria) { const r = findRes(rv, c); if (r) { setOut(mk, c, outKey(r, c)); mk.cc[c.id] = aiComment(r); } }
   for (const q of arr((rv.result || {}).questions)) if (q && str(q.ref).trim()) applyQ(a, mk, q);
   const res = rv.result || {}; mk.fb = withCriteria(a, mk, str(res.overall).trim()); if (res.action) mk.ff = String(res.action); if (!mk.ass) mk.ass = today();
   persist(a);
