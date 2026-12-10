@@ -1462,34 +1462,61 @@ async function buildMarkedDocx(a, lid, file) {
   let count = 0, unplaced = 0;
   // Overall feedback and the action to improve stay in the mark book and record; they are not added to the Word file.
   const qres = rvQs(rv);
-  for (const q of qres) {
+  // Where each question's answer starts, so a point can be looked for in its own answer first.
+  const anchors = qres.map(q => { const at = locate(q.quote); return at ? at.pi : refPara(q.ref); });
+  const STOP = new Set("about after again also because before being could does each from have into more most must only other should some such than that their them then there these they this those through what when where which while with would your think look check explain".split(" "));
+  const words = t => new Set(norm(t).split(" ").filter(w => w.length > 3 && !STOP.has(w)));
+  // The sentence in the answer that shares the most words with a point (for points that have no quote of their own).
+  const bestSentence = (about, from, to) => {
+    const want = words(about); if (want.size < 2) return null; let best = null, bestScore = 1;
+    for (let pi = from; pi < to; pi++) {
+      const raw = [...paras[pi].getElementsByTagNameNS(W, "t")].map(t => t.textContent).join("");
+      for (const sen of raw.split(/(?<=[.!?;:])\s+/)) {
+        const have = words(sen); let sc = 0; for (const w of want) if (have.has(w)) sc++;
+        if (sc > bestScore) { const i = pinfo[pi].n.indexOf(norm(sen)); if (i >= 0 && norm(sen)) { best = { pi, s: i, e: i + norm(sen).length - 1 }; bestScore = sc; } }
+      }
+    }
+    return best;
+  };
+  qres.forEach((q, qi) => {
     const aq = matchQ(a, q.ref); const own = aq && mk.q ? mk.q[aq.id] : null;
     const k = own && own.v ? own.v : verdictKey(q.verdict); const head = `${q.ref} (${QV[k].word.toLowerCase()})`;
-    const ans = locate(q.quote); const rp = refPara(q.ref); const from = ans ? ans.pi : Math.max(0, rp);
-    const fallback = () => ans || (rp >= 0 ? { pi: rp } : null);
-    const ownText = own ? str(own.fb).trim() : "";
-    if (ownText && ownText !== qComment(q) && ownText !== qCommentCorrect(q)) {   // the assessor wrote their own comment: keep it whole
-      const at = fallback(); if (!at) unplaced++;
-      addComment(at || { pi: top }, `${head}${at ? "" : ". This answer wasn't found in the document."}\n${ownText}`); count++; continue;
+    const ans = locate(q.quote); const from = anchors[qi] >= 0 ? anchors[qi] : 0;
+    const nexts = anchors.filter(x => x > from); const to = Math.min(paras.length, nexts.length ? Math.min(...nexts) : from + 12);
+    // Every point Claude made, in the same wording as the mark-book comment, so edited comments can be split back into points.
+    const items = [];
+    if (str(q.feedback).trim()) items.push({ line: str(q.feedback).trim(), about: q.feedback });
+    if (str(q.strengths).trim()) {
+      // With the learner's words for it, one comment there; without, one comment per sentence so each lands on the part of the answer it praises.
+      const parts = str(q.strengths).trim().split(/(?<=[.!?])\s+/).filter(Boolean);
+      items.push({ quote: q.strengthsQuote, line: "What's good: " + str(q.strengths).trim(), about: q.strengths,
+        split: locate(q.strengthsQuote, 0) || parts.length < 2 ? null : parts.map(t => ({ line: "What's good: " + t, about: t })) });
     }
-    // One comment per point, on the learner's own words for that point.
-    const exact = [], general = [];
-    const point = (quote, text, textIfLoose) => { const at = locate(quote, from); if (at) exact.push([at, text]); else general.push(textIfLoose || text); };
-    if (str(q.strengths).trim()) point(q.strengthsQuote, "What's good: " + str(q.strengths).trim());
     for (const c of arr(q.checks)) if (c && verdictKey(c.verdict) !== "c" && str(c.claim).trim()) {
-      const h = hintOf(c);
-      point(c.quote || c.claim, `Check this${verdictKey(c.verdict) === "p" ? ": partly right" : ""}.${h ? " " + h : ""}`, `Check again: "${str(c.claim).trim()}".${h ? " " + h : ""}`);
+      const h = hintOf(c); items.push({ quote: c.quote || c.claim, line: `Check again: "${str(c.claim).trim()}".${h ? " " + h : ""}`,
+        exact: `Check this${verdictKey(c.verdict) === "p" ? ": partly right" : ""}.${h ? " " + h : ""}`, about: c.claim });
     }
-    for (const x of arr(q.issues)) if (x && !x._off && str(x.problem).trim()) point(x.quote, "To improve: " + str(x.problem).trim() + (hintOf(x) ? " Think about: " + hintOf(x) : ""));
-    if (str(q.feedback).trim()) general.unshift(str(q.feedback).trim());
-    if (!exact.length && !general.length) general.push(k === "c" ? "Correct." : "");
-    exact.sort((u, v) => u[0].pi - v[0].pi || u[0].s - v[0].s);
-    exact.forEach(([at, text], i) => { addComment(at, (i === 0 && !general.length ? head + " – " : q.ref + ": ") + text); count++; });
-    if (general.length) {
-      const at = fallback(); if (!at) unplaced++;
-      addComment(at || { pi: top }, `${head}${at ? "" : ". This answer wasn't found in the document."}\n${general.filter(Boolean).join("\n")}`); count++;
+    for (const x of arr(q.issues)) if (x && !x._off && str(x.problem).trim()) items.push({ quote: x.quote, line: "To improve: " + str(x.problem).trim() + (hintOf(x) ? " Think about: " + hintOf(x) : ""), about: x.problem + " " + hintOf(x) });
+    let use = items.flatMap(it => it.split || [it]);
+    const ownText = own ? str(own.fb).trim() : "";
+    if (ownText && ownText !== qComment(q) && ownText !== qCommentCorrect(q)) {   // the assessor's mark-book text: one comment per line, matched back to Claude's points where unchanged
+      const byLine = new Map(items.map(it => [norm(it.line), it]));
+      use = ownText.split(/\n+/).map(l => l.trim()).filter(Boolean).flatMap(l => { const it = byLine.get(norm(l)); return it ? (it.split || [it]) : [{ line: l, about: l }]; });
     }
-  }
+    const placed = use.map(it => {
+      const at = locate(it.quote, from);
+      if (at) return { at, text: it.exact || it.line };
+      const near = bestSentence(it.about, from, to); if (near) return { at: near, text: it.line };
+      return { at: ans || (anchors[qi] >= 0 ? { pi: anchors[qi] } : null), text: it.line };
+    });
+    if (!placed.length) placed.push({ at: ans || (anchors[qi] >= 0 ? { pi: anchors[qi] } : null), text: k === "c" ? "Correct." : "" });
+    placed.sort((u, v) => (u.at ? u.at.pi : -1) - (v.at ? v.at.pi : -1) || (u.at && u.at.s || 0) - (v.at && v.at.s || 0));
+    placed.forEach((x, i) => {
+      if (!x.at) unplaced++;
+      const lead = i === 0 ? head + (x.at ? "" : ". This answer wasn't found in the document.") : q.ref;
+      addComment(x.at || { pi: top }, x.text ? `${lead}${i === 0 ? "\n" : ": "}${x.text}` : lead); count++;
+    });
+  });
   if (!qres.length) {   // no question-level results: comment on each criterion instead
     for (const c of a.criteria) { const t = str(mk.cc[c.id]).trim(); if (t) { addComment({ pi: top }, `${c.code}: ${t}`); count++; } }
   }

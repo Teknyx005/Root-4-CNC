@@ -23,8 +23,9 @@ A single-page app for marking Level 3 BTEC National assignments (marked to the L
   file in turn. Results can be accepted for the whole batch or checked learner by learner.
 - **Comments in Word** (published version): when the learner's work is a Word (.docx) file, download it back with the
   guidance added as Word comments. Each point gets its own comment on the learner's exact words it refers to
-  (a statement to check, a point to improve, what's good); points about something left out go on the answer as a
-  whole. The overall feedback is not added. Comments use your edited mark-book text where you've changed it, and never contain the answers
+  (a statement to check, a point to improve, what's good); points are never combined. A point without the learner's words goes on
+  the sentence in that answer it matches best, and edited mark-book comments are split back into one comment per
+  line. The overall feedback is not added. Comments use your edited mark-book text where you've changed it, and never contain the answers
   (those stay on screen for the assessor only). Batch upload can download every marked file as one .zip. The original
   file is kept only while the page is open; after a reload, choose it again in the "Comments in Word" section.
   Nothing goes into the Word file until you approve: tap **Disagree** on any point you don't agree with, then
