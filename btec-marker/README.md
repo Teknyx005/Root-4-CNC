@@ -38,6 +38,11 @@ A single-page app for marking Level 3 BTEC National assignments (marked to the L
   Incorrect / Missing). Changing it overrides Claude's verdict everywhere (mark book, record, Word comments). If you
   haven't edited the comment, it switches to fit: marking a question Correct keeps only what's good. Your own wording is
   never replaced. Then check the criteria that question feeds.
+- **Override single points within a question**: each statement Claude checked has its own Correct / Partly / Incorrect
+  buttons, and each "to improve" point can be removed (and put back). Only that point changes: the question's comment
+  drops it, and the question's result updates (e.g. once nothing is left to fix it becomes Correct). Changes are saved
+  with the review and flow into the mark book (unless you've written your own comment), the record and Word comments.
+  The overall feedback and action to improve are not rewritten, so check them by hand.
 - **Exports**: CSV of the grid per assignment, and a full JSON backup / restore.
 
 ## Using it

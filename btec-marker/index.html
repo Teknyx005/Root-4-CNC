@@ -154,6 +154,9 @@ table.mk thead .name { background: var(--surface-2); z-index: 2 }
 .good { border-left: 3px solid var(--g-d); padding-left: 10px }
 .issues { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px }
 .issues li { border-left: 3px solid var(--g-u); padding-left: 10px }
+.issues li.off { border-left-color: var(--line); color: var(--muted) }
+.seg.mini { margin-top: 4px } .seg.mini button { padding: 2px 8px; font-size: .75rem; min-height: 26px }
+.btn.mini { padding: 2px 8px; font-size: .78rem; min-height: 28px; margin-top: 4px }
 .should { margin-top: 4px; background: var(--surface-2); padding: 6px 8px; border-radius: 4px }
 .where { font: 500 .78rem var(--f-mono); color: var(--muted) }
 .warn { background: var(--g-m-soft); color: var(--ink); border-radius: var(--r); padding: 10px 12px; margin: 0 }
@@ -624,15 +627,32 @@ const actions = {
   acceptAI: t => { const a = docs[view.id]; const c = a.criteria.find(x => x.id === t.dataset.cid); const r = c && findRes(reviewOf(a, view.lid), c); if (!r) return; const mk = markOf(a, view.lid); setOut(mk, c, outKey(r, c)); mk.cc[c.id] = aiComment(r); if (!mk.ass) mk.ass = today(); persist(a); render(); },
   acceptAllAI: () => { const a = docs[view.id]; const rv = reviewOf(a, view.lid); if (!rv) return; const mk = markOf(a, view.lid); let n = 0;
     for (const c of a.criteria) { const r = findRes(rv, c); if (r) { setOut(mk, c, outKey(r, c)); mk.cc[c.id] = aiComment(r); n++; } }
-    for (const q of arr((rv.result || {}).questions)) if (q && str(q.ref).trim()) applyQ(a, mk, q);
+    for (const q of rvQs(rv)) applyQ(a, mk, q);
     const res = rv.result || {}; mk.fb = withCriteria(a, mk, str(res.overall).trim()); if (res.action) mk.ff = String(res.action); if (!mk.ass) mk.ass = today();
     persist(a); render(); toast(`Accepted suggestions for ${n} criteria. Check them before you sign off.`); },
   setQ: t => { const a = docs[view.id]; const mk = markOf(a, view.lid); mk.q ||= {}; const cur = mk.q[t.dataset.qid] || {}; mk.q[t.dataset.qid] = { ...cur, v: cur.v === t.dataset.v ? "" : t.dataset.v }; persist(a); render(); },
   addQ: () => { const a = docs[view.id]; a.questions = [...arr(a.questions), { id: newId("q"), ref: "Q" + (arr(a.questions).length + 1), text: "", crit: "", model: "" }]; persist(a); render(); },
   delQ: t => { const a = docs[view.id]; a.questions = arr(a.questions).filter(q => q.id !== t.dataset.qid); persist(a); render(); },
-  acceptQAI: t => { const a = docs[view.id]; const q = arr((reviewOf(a, view.lid) || {}).result?.questions).filter(x => x && str(x.ref).trim())[+t.dataset.i]; if (!q) return; applyQ(a, markOf(a, view.lid), q); persist(a); render(); },
+  acceptQAI: t => { const a = docs[view.id]; const q = rvQs(reviewOf(a, view.lid))[+t.dataset.i]; if (!q) return; applyQ(a, markOf(a, view.lid), q); persist(a); render(); },
+  itemQ: t => {
+    const a = docs[view.id]; const rv = reviewOf(a, view.lid); if (!rv) return; const i = +t.dataset.i;
+    const before = rvQs(rv)[i]; if (!before) return;
+    rv.ov ||= {}; const key = t.dataset.key, v = t.dataset.v;
+    if (v === "orig" || (key.includes("|c|") && v === verdictKey(arr(rv.result.questions).filter(q => q && str(q.ref).trim())[i].checks[+key.split("|")[2]].verdict))) delete rv.ov[key]; else rv.ov[key] = v === "off" ? true : v;
+    persist(rv);
+    const after = rvQs(rv)[i];
+    // Keep the mark book in step, unless the assessor has already written their own comment or chosen their own result.
+    const mk = markOf(a, view.lid); const aq = matchQ(a, after.ref); const own = aq && mk.q && mk.q[aq.id];
+    if (own) {
+      if (own.fb === qComment(before) || !str(own.fb).trim()) own.fb = qComment(after);
+      if (own.v === verdictKey(before.verdict)) own.v = verdictKey(after.verdict);
+      persist(a);
+    }
+    render();
+    if (verdictKey(after.verdict) !== verdictKey(before.verdict)) toast(`${after.ref} is now ${QV[verdictKey(after.verdict)].word.toLowerCase()}.`);
+  },
   overQ: t => {
-    const a = docs[view.id]; const q = arr((reviewOf(a, view.lid) || {}).result?.questions).filter(x => x && str(x.ref).trim())[+t.dataset.i]; if (!q) return;
+    const a = docs[view.id]; const q = rvQs(reviewOf(a, view.lid))[+t.dataset.i]; if (!q) return;
     const mk = markOf(a, view.lid); const aq = ensureQ(a, q); mk.q ||= {}; const cur = mk.q[aq.id] || {}; const v = t.dataset.v;
     // Keep the assessor's own wording; only swap in a fitting suggested comment if the comment hasn't been edited.
     const auto = !str(cur.fb).trim() || cur.fb === qComment(q) || cur.fb === qCommentCorrect(q);
@@ -640,8 +660,8 @@ const actions = {
     persist(a); render();
     const crits = critList(aq); toast(`${aq.ref} marked ${QV[v].word.toLowerCase()}.${crits.length ? " Check " + crits.join(", ") + " below." : ""}${auto ? "" : " Your comment was kept."}`);
   },
-  acceptQsAI: () => { const a = docs[view.id]; const mk = markOf(a, view.lid); let n = 0; for (const q of arr((reviewOf(a, view.lid) || {}).result?.questions)) if (q && applyQ(a, mk, q)) n++; persist(a); render(); toast(`Used marks for ${n} questions`); },
-  adoptQsAI: () => { const a = docs[view.id]; const qres = arr((reviewOf(a, view.lid) || {}).result?.questions).filter(q => q && str(q.ref).trim());
+  acceptQsAI: () => { const a = docs[view.id]; const mk = markOf(a, view.lid); let n = 0; for (const q of rvQs(reviewOf(a, view.lid))) if (applyQ(a, mk, q)) n++; persist(a); render(); toast(`Used marks for ${n} questions`); },
+  adoptQsAI: () => { const a = docs[view.id]; const qres = rvQs(reviewOf(a, view.lid));
     a.questions = qres.map(q => ({ id: newId("q"), ref: str(q.ref).trim(), text: str(q.question).trim(), crit: arr(q.criteria).map(normCode).join(", "), model: "" }));
     persist(a); render(); toast(`Saved ${a.questions.length} questions. Check them on Details & criteria.`); },
   acceptFbAI: () => { const a = docs[view.id]; const rv = reviewOf(a, view.lid); const res = rv?.result || {}; const mk = markOf(a, view.lid); mk.fb = withCriteria(a, mk, str(res.overall).trim(), rv); if (res.action) mk.ff = String(res.action); persist(a); render(); toast("Feedback added"); },
@@ -1017,12 +1037,28 @@ function ensureQ(a, q) {
   aq = { id: newId("q"), ref: str(q.ref).trim(), text: str(q.question).trim(), crit: arr(q.criteria).map(normCode).join(", "), model: "" };
   (a.questions ||= []).push(aq); return aq;
 }
+// Claude's question results with the assessor's changes to individual points applied.
+// rv.ov keys: "<question index>|c|<check index>" -> "c" | "p" | "i"; "<question index>|x|<issue index>" -> true (point removed).
+function effQ(rv, q, i) {
+  const ov = (rv && rv.ov) || {};
+  const checks = arr(q.checks).map((c, j) => { if (!c) return c; const o = ov[`${i}|c|${j}`]; return o ? { ...c, verdict: { c: "correct", p: "partly", i: "incorrect" }[o], _over: true } : c; });
+  const issues = arr(q.issues).map((x, j) => x && ov[`${i}|x|${j}`] ? { ...x, _off: true } : x);
+  const touched = Object.keys(ov).some(k => k.startsWith(i + "|"));
+  let verdict = q.verdict;
+  if (touched && verdictKey(q.verdict) !== "m") {
+    const wrong = checks.filter(c => c && verdictKey(c.verdict) !== "c"), open = issues.filter(x => x && !x._off && str(x.problem).trim());
+    if (!wrong.length && !open.length) verdict = "correct";
+    else if (verdictKey(q.verdict) === "c" || (verdictKey(q.verdict) === "i" && !wrong.some(c => verdictKey(c.verdict) === "i"))) verdict = "partly";
+  }
+  return { ...q, checks, issues, verdict, _v0: q.verdict, _changed: touched };
+}
+const rvQs = rv => arr(rv && rv.result && rv.result.questions).filter(q => q && str(q.ref).trim()).map((q, i) => effQ(rv, q, i));
 function qComment(q) {
   const parts = [];
   if (str(q.feedback).trim()) parts.push(str(q.feedback).trim());
   if (str(q.strengths).trim()) parts.push("What's good: " + str(q.strengths).trim());
   for (const c of arr(q.checks)) if (c && verdictKey(c.verdict) !== "c" && str(c.claim).trim()) parts.push(`Check again: "${str(c.claim).trim()}".${hintOf(c) ? " " + hintOf(c) : ""}`);
-  for (const i of arr(q.issues)) if (i && str(i.problem).trim()) parts.push("To improve: " + str(i.problem).trim() + (hintOf(i) ? " Think about: " + hintOf(i) : ""));
+  for (const i of arr(q.issues)) if (i && !i._off && str(i.problem).trim()) parts.push("To improve: " + str(i.problem).trim() + (hintOf(i) ? " Think about: " + hintOf(i) : ""));
   return parts.join("\n");
 }
 function applyQ(a, mk, q) { const aq = matchQ(a, q.ref); if (!aq) return false; (mk.q ||= {})[aq.id] = { v: verdictKey(q.verdict), fb: qComment(q) }; return true; }
@@ -1064,14 +1100,17 @@ function qCard(a, mk, q, i) {
   const used = aq && own.v === k && own.fb === qComment(q);
   const over = own.v && own.v !== k;
   return `<div class="ai-crit">
-    <div class="row between"><div><span class="code">${esc(q.ref)}</span> <span class="small muted">Claude:</span> ${qvChip(k, QV[k].word)} ${arr(q.criteria).map(c => `<span class="critchip">${esc(c)}</span>`).join(" ")}</div>
+    <div class="row between"><div><span class="code">${esc(q.ref)}</span> <span class="small muted">Claude:</span> ${q._changed && verdictKey(q._v0) !== k ? `<s class="small muted">${esc(QV[verdictKey(q._v0)].word)}</s> ` : ""}${qvChip(k, QV[k].word)} ${arr(q.criteria).map(c => `<span class="critchip">${esc(c)}</span>`).join(" ")}</div>
       ${aq ? `<button class="btn" data-act="acceptQAI" data-i="${i}" ${used ? "disabled" : ""}>${used ? "Used" : "Use this"}</button>` : ""}</div>
     <div class="row"><span class="small muted">Your mark${over ? " (changed)" : ""}:</span><div class="seg" role="group" aria-label="Your mark for ${esc(q.ref)}">${["c", "p", "i", "m"].map(v => `<button data-act="overQ" data-i="${i}" data-v="${v}" aria-pressed="${own.v === v}" class="q-${v}">${v === "p" ? "Partly" : QV[v].word}</button>`).join("")}</div></div>
     ${str(q.question).trim() && !aq ? `<p class="small muted">${esc(q.question)}</p>` : ""}
     ${str(q.answer).trim() ? `<p><b>Learner's answer${q.where ? ` (${esc(q.where)})` : ""}:</b> ${esc(q.answer)}</p>` : ""}
-    ${arr(q.checks).length ? `<ul class="checks">${arr(q.checks).filter(Boolean).map(c => { const ck = verdictKey(c.verdict); return `<li>${qvChip(ck, QV[ck].word)}<span>${esc(c.claim)}${ck !== "c" && hintOf(c) ? `<div class="should"><b>Guidance:</b> ${esc(hintOf(c))}</div>` : ""}${ck !== "c" ? noteHtml(c) : ""}</span></li>`; }).join("")}</ul>` : ""}
+    ${arr(q.checks).length ? `<ul class="checks">${arr(q.checks).map((c, j) => { if (!c) return ""; const ck = verdictKey(c.verdict); return `<li>${qvChip(ck, QV[ck].word)}<span>${esc(c.claim)}${c._over ? ` <span class="small muted">(changed by you)</span>` : ""}${ck !== "c" && hintOf(c) ? `<div class="should"><b>Guidance:</b> ${esc(hintOf(c))}</div>` : ""}${ck !== "c" ? noteHtml(c) : ""}
+      <div class="seg mini" role="group" aria-label="Your mark for this point in ${esc(q.ref)}">${["c", "p", "i"].map(v => `<button data-act="itemQ" data-i="${i}" data-key="${i}|c|${j}" data-v="${v}" aria-pressed="${ck === v}" class="q-${v}">${v === "p" ? "Partly" : QV[v].word}</button>`).join("")}</div></span></li>`; }).join("")}</ul>` : ""}
     ${str(q.strengths).trim() ? `<p class="good"><b>What's good:</b> ${esc(q.strengths)}</p>` : ""}
-    ${arr(q.issues).length ? `<ul class="issues">${arr(q.issues).filter(Boolean).map(x => `<li>${esc(x.problem)}${hintOf(x) ? `<div class="should"><b>Guidance:</b> ${esc(hintOf(x))}</div>` : ""}${noteHtml(x)}</li>`).join("")}</ul>` : ""}
+    ${arr(q.issues).length ? `<ul class="issues">${arr(q.issues).map((x, j) => !x ? "" : x._off
+      ? `<li class="off"><s>${esc(x.problem)}</s> <span class="small muted">Removed by you, not in feedback.</span> <button class="btn ghost mini" data-act="itemQ" data-i="${i}" data-key="${i}|x|${j}" data-v="orig">Put back</button></li>`
+      : `<li>${esc(x.problem)}${hintOf(x) ? `<div class="should"><b>Guidance:</b> ${esc(hintOf(x))}</div>` : ""}${noteHtml(x)}<div><button class="btn ghost mini" data-act="itemQ" data-i="${i}" data-key="${i}|x|${j}" data-v="off">Remove this point</button></div></li>`).join("")}</ul>` : ""}
     ${str(q.feedback).trim() ? `<p>${esc(q.feedback)}</p>` : ""}
   </div>`;
 }
@@ -1147,7 +1186,7 @@ function aiPanel(a, l, mk) {
 
 function reviewHtml(a, rv, mk) {
   const res = rv.result || {};
-  const qres = arr(res.questions).filter(q => q && str(q.ref).trim());
+  const qres = rvQs(rv);
   const qByRef = {}; qres.forEach(q => qByRef[normRef(q.ref)] = q);
   const rows = a.criteria.map(c => {
     const r = findRes(rv, c);
@@ -1213,7 +1252,7 @@ function suggestedMark(a, data) {
 function acceptReview(a, lid) {
   const rv = reviewOf(a, lid); if (!rv) return; const mk = markOf(a, lid);
   for (const c of a.criteria) { const r = findRes(rv, c); if (r) { setOut(mk, c, outKey(r, c)); mk.cc[c.id] = aiComment(r); } }
-  for (const q of arr((rv.result || {}).questions)) if (q && str(q.ref).trim()) applyQ(a, mk, q);
+  for (const q of rvQs(rv)) applyQ(a, mk, q);
   const res = rv.result || {}; mk.fb = withCriteria(a, mk, str(res.overall).trim()); if (res.action) mk.ff = String(res.action); if (!mk.ass) mk.ass = today();
   persist(a);
 }
@@ -1379,7 +1418,7 @@ async function buildMarkedDocx(a, lid, file) {
   let count = 0, unplaced = 0;
   const fb = str(mk.fb || res.overall).trim(), ff = str(mk.ff || res.action).trim();
   if (fb || ff) { addComment(top, [fb && "Overall feedback: " + fb, ff && "Action to improve: " + ff].filter(Boolean).join("\n")); count++; }
-  const qres = arr(res.questions).filter(q => q && str(q.ref).trim());
+  const qres = rvQs(rv);
   for (const q of qres) {
     const aq = matchQ(a, q.ref); const own = aq && mk.q ? mk.q[aq.id] : null;
     const k = own && own.v ? own.v : verdictKey(q.verdict);
