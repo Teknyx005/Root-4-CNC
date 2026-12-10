@@ -49,6 +49,27 @@ A single-page app for marking Level 3 BTEC National assignments (marked to the L
 
 Open `index.html` in any browser. Data is saved in that browser (localStorage), so download a backup regularly.
 
+## Marking from a folder on your computer
+
+1. Open `index.html` in **Google Chrome or Microsoft Edge** (double-click it, or drag it into the browser).
+2. **Settings → Claude on this computer:** paste a Claude API key from the Claude Console (console.anthropic.com →
+   API keys) and tap *Test the connection*. API use is billed separately from a Claude subscription. The key stays in
+   this browser only and is never in backups. Learners' work is sent to Anthropic for marking, so follow your
+   college's policy on sharing learner work.
+3. **Choose the working folder** (Settings, or an assignment's *Batch upload* tab). Pick this `btec-marker` folder,
+   or any other. The app uses (and creates if needed) two folders inside it:
+   - `To mark` – copy learners' Word (.docx) files in here;
+   - `Completed` – marked copies are saved here as `<file name> - marked.docx`.
+4. Open the assignment, go to **Batch upload**, choose the group, and tap **Mark N new files**.
+5. Open each learner (*Check*). Go through Claude's review: keep the points you agree with, tap **Disagree** on any
+   you don't (or change the result buttons), check the mark book comments and feedback, then tap
+   **I agree with these comments – approve**.
+6. Tap **Save marked copy to Completed** (or **Save approved to Completed** on the Batch upload tab for everyone
+   approved). Nothing is added to a Word file until you approve it. Re-marking a learner clears the approval.
+
+The browser remembers the folder; after a restart it may ask you to *Allow access* again. The contents of `To mark`
+and `Completed` are git-ignored, so learners' work is never committed.
+
 `app.html` is the same app without the HTML wrapper; it is the source used for the published claude.ai version,
 where marks are saved privately to your Claude account instead.
 

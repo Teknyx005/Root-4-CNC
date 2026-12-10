@@ -157,6 +157,12 @@ table.mk thead .name { background: var(--surface-2); z-index: 2 }
 .issues li.off { border-left-color: var(--line); color: var(--muted) }
 .seg.mini { margin-top: 4px } .seg.mini button { padding: 2px 8px; font-size: .75rem; min-height: 26px }
 .btn.mini { padding: 2px 8px; font-size: .78rem; min-height: 28px; margin-top: 4px }
+.okline { margin: 0; color: var(--g-d); font-weight: 600 }
+.steps { margin: 0; padding-left: 20px; display: grid; gap: 2px }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--accent, #0b6e8a); text-decoration: underline; cursor: pointer; font: inherit }
+.fstate { display: inline-block; padding: 1px 6px; border-radius: 3px; font: 600 .72rem var(--f-mono) }
+.fstate.new { background: var(--surface-2); color: var(--muted) } .fstate.check { background: var(--g-m-soft); color: var(--g-m) }
+.fstate.ok { background: var(--g-d-soft); color: var(--g-d) } .fstate.saved { background: var(--g-d); color: #fff }
 .should { margin-top: 4px; background: var(--surface-2); padding: 6px 8px; border-radius: 4px }
 .where { font: 500 .78rem var(--f-mono); color: var(--muted) }
 .warn { background: var(--g-m-soft); color: var(--ink); border-radius: var(--r); padding: 10px 12px; margin: 0 }
@@ -345,7 +351,7 @@ function go(v) { view = v; pending.briefFile = []; pending.workFile = []; pendin
 
 /* ---------- render ---------- */
 function render() {
-  const nav = [["home", "Assignments"], ["groups", "Groups"], ["bank", "Comment bank"], ["backup", "Backup"]];
+  const nav = [["home", "Assignments"], ["groups", "Groups"], ["bank", "Settings"], ["backup", "Backup"]];
   const cur = { assignment: "home", learner: "home", group: "groups" }[view.name] || view.name;
   $("#nav").innerHTML = nav.map(([n, l]) => `<button data-act="go" data-view="${n}" ${cur === n ? 'aria-current="page"' : ""}>${l}</button>`).join("");
   const app = $("#app");
@@ -539,8 +545,9 @@ function vGroup() {
 function vBank() {
   const s = settings();
   return `
-    <div><span class="eyebrow">Settings</span><h1>Comment bank</h1></div>
-    <div class="panel">
+    <div><span class="eyebrow">Settings</span><h1>Settings</h1></div>
+    ${localPanels()}
+    <div class="panel"><h2>Comment bank</h2>
       <p class="small muted">Comments you use often. One per line. They appear in the "Insert from comment bank" menus when you write feedback.</p>
       <textarea id="bank" data-bind="bank" rows="14">${esc(s.bank.join("\n"))}</textarea>
     </div>
@@ -603,9 +610,21 @@ const actions = {
   markWork: () => markWork(),
   stopAI: () => { if (batch) batch.running = false; if (aiJob && aiJob.ctrl) aiJob.ctrl.abort(); },
   runBatch: () => runBatch(),
+  approve: t => { const a = docs[view.id]; markOf(a, t.dataset.lid).ok = new Date().toISOString(); persist(a); render(); toast("Approved. You can now add the comments to the Word file."); },
+  unapprove: t => { const a = docs[view.id]; delete markOf(a, t.dataset.lid).ok; persist(a); render(); },
+  saveDone: async t => { const a = docs[view.id]; const r = await saveToCompleted(a, t.dataset.lid); if (r) { toast(`Saved ${r.name} in Completed${r.unplaced ? `. ${r.unplaced} comment${r.unplaced === 1 ? " was" : "s were"} put at the top because the answer wasn't found` : ""}.`); render(); } },
+  saveAllDone: async () => { const a = docs[view.id]; let n = 0; for (const row of folderRows(a)) if (row.lid && row.ok && !row.saved) { if (await saveToCompleted(a, row.lid)) n++; } toast(n ? `Saved ${n} marked file${n === 1 ? "" : "s"} in Completed.` : "Nothing new to save."); render(); },
+  pickFolder: () => pickFolder(),
+  reconnectFolder: () => reconnectFolder(),
+  scanFolder: async () => { await scanFolder(); render(); },
+  markFolder: () => { const a = docs[view.id]; const files = folderRows(a).filter(r => !r.lid).map(r => r.file); if (!files.length) return toast("Every file in To mark has been marked."); pending.batchFile = files; runBatch(); },
+  saveKey: async () => { const v = $("#s-key").value.trim(); if (!/^sk-ant-/.test(v)) return toast("That doesn't look like a Claude API key. It starts with sk-ant-."); try { localStorage.setItem(KEY_STORE, v); } catch (e) { return toast("This browser won't store the key."); } api.client = null; useLocalClaude(); render(); toast("Key saved on this computer."); },
+  forgetKey: () => { try { localStorage.removeItem(KEY_STORE); } catch (e) {} api.client = null; caps.sample = null; render(); toast("Key removed from this computer."); },
+  testKey: async () => { try { const c = await apiClient(); await c.models.retrieve(MARK_MODEL); toast("Connected. Claude is ready to mark."); } catch (e) { console.error(e); toast(aiError(apiErr(e))); } },
   wordDoc: async t => {
     const a = docs[view.id]; const lid = t.dataset.lid; const f = originals[a.id + "|" + lid]; const l = learnersOf(a).find(x => x.id === lid);
     if (!f) return;
+    if (!markOf(a, lid).ok) return toast("Approve the comments first.");
     try {
       const r = await buildMarkedDocx(a, lid, f);
       await saveFile(fileSafe(`${l ? l.name : "Learner"} ${a.unit} ${a.title} marked`) + ".docx", r.blob);
@@ -615,10 +634,10 @@ const actions = {
   wordZip: async () => {
     const a = docs[batch.asgId]; await loadScript(LIBS.jszip); const zip = new window.JSZip(); let n = 0;
     for (const r of batch.rows) {
-      const f = r.lid && originals[a.id + "|" + r.lid]; if (!f) continue;
+      const f = r.lid && originals[a.id + "|" + r.lid]; if (!f || !markOf(a, r.lid).ok) continue;
       try { const out = await buildMarkedDocx(a, r.lid, f); const l = learnersOf(a).find(x => x.id === r.lid); zip.file(fileSafe(`${l ? l.name : r.file.name} marked`) + ".docx", out.blob); n++; } catch (e) { console.error(e); }
     }
-    if (!n) return toast("None of the files could be annotated.");
+    if (!n) return toast("No approved learners yet. Open each learner, check the comments and approve them first.");
     await saveFile(fileSafe(`${a.unit} ${a.title} marked Word files`) + ".zip", await zip.generateAsync({ type: "blob" }));
   },
   acceptBatch: () => { const a = docs[batch.asgId]; let n = 0; for (const r of batch.rows) if (r.status === "Done" && r.lid) { acceptReview(a, r.lid); n++; } batch.accepted = true; render(); toast(`Accepted suggestions for ${n} learners. Check each one before you sign off.`); },
@@ -795,6 +814,7 @@ const LIBS = {
   pdfWorker: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js",
   mammoth: "https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js",
   jszip: "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js",
+  anthropic: "https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.14.0/+esm",   // only used on your own computer, with your API key
 };
 const ACCEPT = ".pdf,.docx,.txt,.md,.jpg,.jpeg,.png,.webp,.gif";
 const pending = { briefFile: [], workFile: [], batchFile: [] };   // files chosen but not yet sent
@@ -893,6 +913,13 @@ function aiError(e) {
     refused: "Claude declined to process this content.",
     session_expired: "Your session has expired. Reload the page and sign in again.",
     sampling_disabled: "Claude access is turned off for this page or account.",
+    no_key: "Add your Claude API key in Settings first.",
+    bad_key: "Claude didn't accept the API key. Check it in Settings.",
+    no_credit: "Your Claude API account has no credit or isn't allowed to use this model. Check the Claude Console.",
+    offline: "Couldn't reach Claude. Check your internet connection.",
+    busy: "Claude is busy right now. Wait a minute and try again.",
+    lib_failed: "Couldn't load the Claude connection. Check your internet connection and reload.",
+    too_long_reply: "Claude's answer was too long. Try marking fewer pages at a time.",
   })[c] || `Something went wrong (${c || (e && e.message) || "error"}). Try again.`;
 }
 
@@ -1043,6 +1070,7 @@ function effQ(rv, q, i) {
   const ov = (rv && rv.ov) || {};
   const checks = arr(q.checks).map((c, j) => { if (!c) return c; const o = ov[`${i}|c|${j}`]; return o ? { ...c, verdict: { c: "correct", p: "partly", i: "incorrect" }[o], _over: true } : c; });
   const issues = arr(q.issues).map((x, j) => x && ov[`${i}|x|${j}`] ? { ...x, _off: true } : x);
+  const sOff = !!ov[`${i}|s|0`];
   const touched = Object.keys(ov).some(k => k.startsWith(i + "|"));
   let verdict = q.verdict;
   if (touched && verdictKey(q.verdict) !== "m") {
@@ -1050,7 +1078,7 @@ function effQ(rv, q, i) {
     if (!wrong.length && !open.length) verdict = "correct";
     else if (verdictKey(q.verdict) === "c" || (verdictKey(q.verdict) === "i" && !wrong.some(c => verdictKey(c.verdict) === "i"))) verdict = "partly";
   }
-  return { ...q, checks, issues, verdict, _v0: q.verdict, _changed: touched };
+  return { ...q, checks, issues, verdict, strengths: sOff ? "" : q.strengths, _s0: q.strengths, _sOff: sOff, _v0: q.verdict, _changed: touched };
 }
 const rvQs = rv => arr(rv && rv.result && rv.result.questions).filter(q => q && str(q.ref).trim()).map((q, i) => effQ(rv, q, i));
 function qComment(q) {
@@ -1107,10 +1135,11 @@ function qCard(a, mk, q, i) {
     ${str(q.answer).trim() ? `<p><b>Learner's answer${q.where ? ` (${esc(q.where)})` : ""}:</b> ${esc(q.answer)}</p>` : ""}
     ${arr(q.checks).length ? `<ul class="checks">${arr(q.checks).map((c, j) => { if (!c) return ""; const ck = verdictKey(c.verdict); return `<li>${qvChip(ck, QV[ck].word)}<span>${esc(c.claim)}${c._over ? ` <span class="small muted">(changed by you)</span>` : ""}${ck !== "c" && hintOf(c) ? `<div class="should"><b>Guidance:</b> ${esc(hintOf(c))}</div>` : ""}${ck !== "c" ? noteHtml(c) : ""}
       <div class="seg mini" role="group" aria-label="Your mark for this point in ${esc(q.ref)}">${["c", "p", "i"].map(v => `<button data-act="itemQ" data-i="${i}" data-key="${i}|c|${j}" data-v="${v}" aria-pressed="${ck === v}" class="q-${v}">${v === "p" ? "Partly" : QV[v].word}</button>`).join("")}</div></span></li>`; }).join("")}</ul>` : ""}
-    ${str(q.strengths).trim() ? `<p class="good"><b>What's good:</b> ${esc(q.strengths)}</p>` : ""}
+    ${q._sOff ? `<p class="small muted"><s>What's good: ${esc(q._s0)}</s> Taken out by you. <button class="btn ghost mini" data-act="itemQ" data-i="${i}" data-key="${i}|s|0" data-v="orig">Put back</button></p>`
+      : str(q.strengths).trim() ? `<p class="good"><b>What's good:</b> ${esc(q.strengths)} <button class="btn ghost mini" data-act="itemQ" data-i="${i}" data-key="${i}|s|0" data-v="off">Disagree</button></p>` : ""}
     ${arr(q.issues).length ? `<ul class="issues">${arr(q.issues).map((x, j) => !x ? "" : x._off
-      ? `<li class="off"><s>${esc(x.problem)}</s> <span class="small muted">Removed by you, not in feedback.</span> <button class="btn ghost mini" data-act="itemQ" data-i="${i}" data-key="${i}|x|${j}" data-v="orig">Put back</button></li>`
-      : `<li>${esc(x.problem)}${hintOf(x) ? `<div class="should"><b>Guidance:</b> ${esc(hintOf(x))}</div>` : ""}${noteHtml(x)}<div><button class="btn ghost mini" data-act="itemQ" data-i="${i}" data-key="${i}|x|${j}" data-v="off">Remove this point</button></div></li>`).join("")}</ul>` : ""}
+      ? `<li class="off"><s>${esc(x.problem)}</s> <span class="small muted">You disagreed: not in the feedback.</span> <button class="btn ghost mini" data-act="itemQ" data-i="${i}" data-key="${i}|x|${j}" data-v="orig">Put back</button></li>`
+      : `<li>${esc(x.problem)}${hintOf(x) ? `<div class="should"><b>Guidance:</b> ${esc(hintOf(x))}</div>` : ""}${noteHtml(x)}<div><button class="btn ghost mini" data-act="itemQ" data-i="${i}" data-key="${i}|x|${j}" data-v="off">Disagree – take this out</button></div></li>`).join("")}</ul>` : ""}
     ${str(q.feedback).trim() ? `<p>${esc(q.feedback)}</p>` : ""}
   </div>`;
 }
@@ -1132,6 +1161,7 @@ async function markWork() {
     persist({ id: "r_" + a.id + "_" + l.id, kind: "review", asg: a.id, lid: l.id, at: new Date().toISOString(), files: files.map(f => f.name),
       notes: [...r.notes, ...(cut ? ["The work was too long to send in full, so the end was cut off."] : [])], result: data });
     const dx = files.find(f => /\.docx$/i.test(f.name)); if (dx) originals[a.id + "|" + l.id] = dx;
+    const mk0 = markOf(a, l.id); if (mk0.ok) { delete mk0.ok; persist(a); }
     if (view.lid === l.id) pending.workFile = [];
   } catch (e) { console.error(e); if (!e || e.code !== "cancelled") toast(aiError(e)); }
   aiJob = null; render();
@@ -1144,7 +1174,7 @@ function filePicker(id, disabled) {
     ${files.length ? `<ul class="files">${files.map(f => `<li>${esc(f.name)} <span class="muted">${Math.max(1, Math.round(f.size / 1024))} KB</span></li>`).join("")}</ul>` : `<span class="small muted">PDF, Word (.docx), text, or photos of pages. You can choose several files.</span>`}</div>`;
 }
 function jobStatus() { return `<span class="spin" aria-hidden="true"></span><span id="aiStatus" class="small" role="status">${esc(aiJob.status || "")}</span><button class="btn ghost" data-act="stopAI">Stop</button>`; }
-function noClaude(what) { return window.claude ? `Claude isn't available in this view, so ${what} by hand.` : `This works in the published claude.ai version of the app. In a file opened from your computer, ${what} by hand.`; }
+function noClaude(what) { return window.claude ? `Claude isn't available in this view, so ${what} by hand.` : `To use Claude on this computer, add your Claude API key in <button class="linkbtn" data-act="go" data-view="bank">Settings</button>. Until then, ${what} by hand.`; }
 
 function briefPanel(a) {
   if (!caps.sample) return `<div class="panel"><h2>Import from a brief</h2><p class="small muted">${noClaude("enter the details below")}</p></div>`;
@@ -1300,6 +1330,7 @@ async function runBatch() {
       persist({ id: "r_" + a.id + "_" + l.id, kind: "review", asg: a.id, lid: l.id, at: new Date().toISOString(), files: [row.file.name],
         notes: [...r.notes, ...(cut ? ["The work was too long to send in full, so the end was cut off."] : [])], result: data });
       if (/\.docx$/i.test(row.file.name)) originals[a.id + "|" + l.id] = row.file;
+      { const mk0 = markOf(a, l.id); if (mk0.ok) { delete mk0.ok; persist(a); } }
       if (batch.auto) acceptReview(a, l.id);
       row.grades = aimGrades(a, suggestedMark(a, data));
       row.status = "Done";
@@ -1320,7 +1351,7 @@ function batchTab(a) {
   const gs = groups(); const sel = batchForm.groupId || a.groupId || (gs.length ? "" : "__new");
   const running = !!(batch && batch.running); const n = pending.batchFile.length;
   const b = batch && batch.asgId === a.id ? batch : null;
-  return `<div class="panel">
+  return `${folderPanel(a)}<div class="panel">
     <h2>Batch upload</h2>
     <p class="small muted">Upload one file per learner: PDF, Word (.docx), text or a photo. Claude finds each learner's name in the work or the file name, adds them to the group if they're new, and marks the work to the Level 3 standard. Files are marked one at a time and each takes one to three minutes, so keep this page open while it runs.</p>
     <div class="grid2">
@@ -1343,7 +1374,7 @@ function batchResults(b) {
   return `<div class="panel">
     <div class="row between"><h2>${b.running ? `Marking ${done + 1} of ${b.rows.length}…` : `${done} of ${b.rows.length} marked`}</h2>
       ${!b.running && done && !b.auto && !b.accepted ? `<button class="btn primary" data-act="acceptBatch" data-confirm="Tap again: replaces outcomes, comments and feedback">Accept all suggestions</button>` : ""}</div>
-    ${!b.running && b.rows.some(r => r.lid && originals[b.asgId + "|" + r.lid]) ? `<div><button class="btn" data-act="wordZip">Download marked Word files (.zip)</button></div>` : ""}
+    ${!b.running && b.rows.some(r => r.lid && originals[b.asgId + "|" + r.lid]) ? `<div class="row"><button class="btn" data-act="wordZip">Download approved Word files (.zip)</button><span class="small muted">Only learners whose comments you've approved.</span></div>` : ""}
     <p class="small muted">Group: ${esc(b.groupName)}. Check each name. If one is wrong, rename the learner on the Groups page. ${b.auto || b.accepted ? "Suggestions are in the mark book; open each learner to check them." : "Open a learner to check Claude's suggestions and accept them."}</p>
     <div class="scroll"><table class="acc"><thead><tr><th>File</th><th>Learner</th><th>Status</th><th>Suggested grade</th><th></th></tr></thead><tbody>
     ${b.rows.map(r => `<tr>
@@ -1359,11 +1390,16 @@ function batchResults(b) {
 /* ----- comments in the learner's Word document ----- */
 const originals = {};   // "assignmentId|learnerId" -> the learner's original .docx (kept only while the page is open)
 function wordSection(a, lid) {
-  const f = originals[a.id + "|" + lid];
+  const f = originals[a.id + "|" + lid]; const mk = markOf(a, lid); const ok = !!mk.ok;
+  const toFolder = folder.state === "ready" && f && folder.names.has(f.name);
   return `<div class="stack"><h3>Comments in Word</h3>
-    <p class="small muted">Adds the feedback to the learner's own Word document as comments next to each answer: guidance only, never the answers. It uses your edited comments where you've changed them, so check and accept the suggestions first.</p>
-    ${f ? `<div class="row"><button class="btn primary" data-act="wordDoc" data-lid="${lid}">Download marked Word document</button><span class="small muted">${esc(f.name)}</span></div>`
-        : `<label class="f">Choose the learner's Word file (.docx) to add comments to<input type="file" id="annotFile" data-lid="${lid}" accept=".docx"></label>`}
+    <p class="small muted">Adds the feedback to the learner's own Word document as comments next to each answer: guidance only, never the answers. Nothing is added until you approve.</p>
+    ${ok ? `<p class="okline">✓ You approved these comments ${esc(fmtDate(mk.ok.slice(0, 10)))}. <button class="linkbtn" data-act="unapprove" data-lid="${lid}">Undo</button></p>`
+         : `<ol class="small steps"><li>Go through Claude's review above. Keep the points you agree with.</li><li>For a point you disagree with, tap <b>Disagree</b> to take it out, or change the result buttons.</li><li>Check the question comments, the overall feedback and the action to improve in the mark book below.</li><li>Then approve.</li></ol>
+           <div><button class="btn primary" data-act="approve" data-lid="${lid}">I agree with these comments – approve</button></div>`}
+    ${!f ? `<label class="f">Choose the learner's Word file (.docx) to add comments to<input type="file" id="annotFile" data-lid="${lid}" accept=".docx"></label>`
+         : `<div class="row">${toFolder ? `<button class="btn ${ok ? "primary" : ""}" data-act="saveDone" data-lid="${lid}" ${ok ? "" : "disabled"}>Save marked copy to Completed</button>` : ""}
+              <button class="btn ${ok && !toFolder ? "primary" : ""}" data-act="wordDoc" data-lid="${lid}" ${ok ? "" : "disabled"}>Download marked Word document</button><span class="small muted">${esc(f.name)}${toFolder && folder.done.has(markedName(f.name)) ? " · already in Completed" : ""}</span></div>`}
   </div>`;
 }
 async function buildMarkedDocx(a, lid, file) {
@@ -1445,6 +1481,182 @@ async function buildMarkedDocx(a, lid, file) {
   return { blob, count, unplaced };
 }
 
+
+/* ----- on your own computer: Claude through your API key, and the To mark / Completed folders ----- */
+const KEY_STORE = "btecMarker.apiKey";   // kept in this browser only, never in backups
+const MARK_MODEL = "claude-opus-5-5";
+const api = { client: null, lib: null };
+const getKey = () => { try { return localStorage.getItem(KEY_STORE) || ""; } catch (e) { return ""; } };
+async function apiClient() {
+  const key = getKey(); if (!key) throw { code: "no_key" };
+  if (!api.lib) { try { api.lib = (await import(LIBS.anthropic)).default; } catch (e) { console.error(e); throw { code: "lib_failed" }; } }
+  // The key is the teacher's own and the page runs only on their computer, so calling the API from the browser is intended here.
+  return (api.client ||= new api.lib({ apiKey: key, dangerouslyAllowBrowser: true, maxRetries: 3 }));
+}
+function apiErr(e) {
+  if (e && e.code && !e.status) return e;
+  const A = api.lib || {}; const st = e && e.status; const msg = str(e && e.message);
+  if ((A.APIUserAbortError && e instanceof A.APIUserAbortError) || (e && e.name === "AbortError")) return { code: "cancelled" };
+  if (st === 401) return { code: "bad_key" };
+  if (st === 402 || st === 403 || /credit balance/i.test(msg)) return { code: "no_credit" };
+  if (st === 429) return { code: "rate_limited" };
+  if (st === 529 || st === 503 || st === 500) return { code: "busy" };
+  if (st === 413 || (st === 400 && /too long|too large|exceed/i.test(msg))) return { code: "prompt_too_large" };
+  if (st === 400 && /image/i.test(msg)) return { code: "image_rejected" };
+  if (A.APIConnectionError && e instanceof A.APIConnectionError) return { code: "offline" };
+  return { code: st ? "HTTP " + st : (msg || "error") };
+}
+const blobB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(b); });
+// Claude's reply should be JSON only; this also copes with a stray code fence or a sentence around it.
+function parseReplyJson(t) {
+  const x = str(t).trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  try { return JSON.parse(x); } catch (e) { /* fall through */ }
+  const i = x.indexOf("{"), j = x.lastIndexOf("}");
+  if (i >= 0 && j > i) { try { return JSON.parse(x.slice(i, j + 1)); } catch (e) { /* fall through */ } }
+  throw { code: "invalid_json" };
+}
+// Same shape as the claude.ai page's sample capability, so the rest of the app doesn't need to know which one it is using.
+const apiSample = {
+  async limits() { return { maxPromptBytes: 2000000, images: { maxCount: 20, maxInputBytes: 3700000, mediaTypes: ["image/jpeg", "image/png", "image/gif", "image/webp"] } }; },
+  async json(prompt, opts = {}) {
+    const client = await apiClient();
+    const content = [];
+    for (const img of opts.images || []) content.push({ type: "image", source: { type: "base64", media_type: img.type || "image/jpeg", data: await blobB64(img) } });
+    content.push({ type: "text", text: prompt });
+    let msg;
+    try {
+      const stream = client.beta.messages.stream({
+        model: MARK_MODEL, max_tokens: 64000,
+        thinking: { type: "adaptive" },
+        output_config: { effort: opts.modelTier === "complex" ? "high" : "medium" },
+        betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",   // if Claude declines, the API tries a suitable fallback model
+        messages: [{ role: "user", content }],
+      }, { signal: opts.signal });
+      let n = 0; stream.on("text", d => { n += d.length; if (opts.onText) opts.onText({ text: { length: n } }); });
+      msg = await stream.finalMessage();
+    } catch (e) { console.error(e); throw apiErr(e); }
+    if (msg.stop_reason === "refusal") throw { code: "refused" };
+    if (msg.stop_reason === "max_tokens") throw { code: "too_long_reply" };
+    return parseReplyJson(msg.content.filter(b => b.type === "text").map(b => b.text).join(""));
+  },
+};
+function useLocalClaude() {
+  if (window.claude) return;
+  if (getKey()) { caps.sample = apiSample; apiSample.limits().then(l => { caps.imgLimits = l.images; caps.maxPrompt = l.maxPromptBytes; }); }
+  else { caps.sample = null; }
+}
+
+// Folders: <working folder>/To mark (learners' Word files) and <working folder>/Completed (marked copies).
+const folder = { root: null, toMark: null, done: new Set(), doneDir: null, files: [], names: new Set(), state: "none" };
+const canFolders = () => !window.claude && typeof window.showDirectoryPicker === "function";
+const markedName = name => name.replace(/\.docx$/i, "") + " - marked.docx";
+function idb(mode, fn) {
+  return new Promise((res, rej) => {
+    const o = indexedDB.open("btecMarker", 1);
+    o.onupgradeneeded = () => o.result.createObjectStore("kv");
+    o.onerror = () => rej(o.error);
+    o.onsuccess = () => { const tx = o.result.transaction("kv", mode); const r = fn(tx.objectStore("kv")); tx.oncomplete = () => res(r && r.result); tx.onerror = () => rej(tx.error); };
+  });
+}
+async function openFolder(root) {
+  folder.root = root;
+  folder.toMark = await root.getDirectoryHandle("To mark", { create: true });
+  folder.doneDir = await root.getDirectoryHandle("Completed", { create: true });
+  folder.state = "ready"; await scanFolder();
+}
+async function pickFolder() {
+  try {
+    const root = await window.showDirectoryPicker({ id: "btec-marker", mode: "readwrite" });
+    await openFolder(root);
+    try { await idb("readwrite", st => st.put(root, "folder")); } catch (e) { /* it just won't be remembered */ }
+    toast(`Using "${root.name}". Put learners' Word files in its To mark folder.`);
+  } catch (e) { if (e && e.name !== "AbortError") { console.error(e); toast("Couldn't open that folder."); } }
+  render();
+}
+async function restoreFolder() {
+  if (!canFolders()) return;
+  try {
+    const root = await idb("readonly", st => st.get("folder")); if (!root) return;
+    folder.root = root;
+    if (await root.queryPermission({ mode: "readwrite" }) === "granted") await openFolder(root); else folder.state = "permission";
+  } catch (e) { console.error(e); folder.state = "none"; }
+  render();
+}
+async function reconnectFolder() {
+  try { if (await folder.root.requestPermission({ mode: "readwrite" }) === "granted") await openFolder(folder.root); }
+  catch (e) { console.error(e); toast("Couldn't open the working folder. Choose it again."); folder.state = "none"; }
+  render();
+}
+// Reads the folder, and links each Word file back to the learner it was marked for (so it survives a reload).
+async function scanFolder() {
+  if (folder.state !== "ready") return;
+  try {
+    const files = [];
+    for await (const [name, h] of folder.toMark.entries()) if (h.kind === "file" && /\.docx$/i.test(name) && !name.startsWith("~$")) files.push(await h.getFile());
+    files.sort((x, y) => x.name.localeCompare(y.name));
+    folder.files = files; folder.names = new Set(files.map(f => f.name));
+    folder.done = new Set();
+    for await (const [name, h] of folder.doneDir.entries()) if (h.kind === "file") folder.done.add(name);
+    const byName = Object.fromEntries(files.map(f => [f.name, f]));
+    for (const d of Object.values(docs)) if (d && d.kind === "review") { const f = arr(d.files).map(n => byName[n]).find(Boolean); if (f && !originals[d.asg + "|" + d.lid]) originals[d.asg + "|" + d.lid] = f; }
+  } catch (e) { console.error(e); folder.state = "permission"; }
+}
+function folderRows(a) {
+  const revs = Object.values(docs).filter(d => d && d.kind === "review" && d.asg === a.id).sort((x, y) => str(y.at).localeCompare(str(x.at)));
+  return folder.files.map(f => {
+    const rv = revs.find(r => arr(r.files).includes(f.name)); const lid = rv ? rv.lid : null;
+    const l = lid ? learnersOf(a).find(x => x.id === lid) : null; const ok = !!(lid && markOf(a, lid).ok);
+    return { file: f, lid: l ? lid : null, name: l ? l.name : "", ok, saved: folder.done.has(markedName(f.name)) };
+  });
+}
+async function saveToCompleted(a, lid) {
+  const f = originals[a.id + "|" + lid];
+  if (!f || folder.state !== "ready") { toast("Connect the working folder first."); return null; }
+  if (!markOf(a, lid).ok) { toast("Approve the comments first."); return null; }
+  try {
+    const r = await buildMarkedDocx(a, lid, f); const name = markedName(f.name);
+    const h = await folder.doneDir.getFileHandle(name, { create: true }); const w = await h.createWritable(); await w.write(r.blob); await w.close();
+    folder.done.add(name); return { name, unplaced: r.unplaced };
+  } catch (e) { console.error(e); toast(e && e.name === "NoModificationAllowedError" ? "Close the file in Word first, then try again." : "Couldn't save to the Completed folder."); return null; }
+}
+function folderPanel(a) {
+  if (!canFolders()) return window.claude ? "" : `<div class="panel"><h2>Working folder</h2><p class="small muted">To mark straight from a folder, open this page in Google Chrome or Microsoft Edge.</p></div>`;
+  if (folder.state === "none") return `<div class="panel"><h2>Working folder</h2>
+    <p class="small muted">Choose a folder on this computer. The app makes two folders inside it: <b>To mark</b>, where you put learners' Word files, and <b>Completed</b>, where it saves the marked copies with your approved comments.</p>
+    <div><button class="btn primary" data-act="pickFolder">Choose working folder</button></div></div>`;
+  if (folder.state === "permission") return `<div class="panel"><h2>Working folder</h2><p class="small muted">The browser needs your permission again to use "${esc(folder.root ? folder.root.name : "")}".</p>
+    <div class="row"><button class="btn primary" data-act="reconnectFolder">Allow access</button><button class="btn ghost" data-act="pickFolder">Choose a different folder</button></div></div>`;
+  const rows = folderRows(a); const fresh = rows.filter(r => !r.lid).length, toSave = rows.filter(r => r.lid && r.ok && !r.saved).length;
+  const state = r => r.saved ? `<span class="fstate saved">In Completed</span>` : r.ok ? `<span class="fstate ok">Approved</span>` : r.lid ? `<span class="fstate check">Check comments</span>` : `<span class="fstate new">Not marked</span>`;
+  return `<div class="panel">
+    <div class="row between"><h2>Working folder: ${esc(folder.root.name)}</h2><div class="row"><button class="btn ghost" data-act="scanFolder">Refresh</button><button class="btn ghost" data-act="pickFolder">Change</button></div></div>
+    <p class="small muted">Word files in <b>To mark</b> for this assignment. Mark them, open each learner to agree or disagree with Claude's comments and approve them, then save the marked copies to <b>Completed</b>. Choose the group below before marking.</p>
+    ${rows.length ? `<div class="scroll"><table class="acc"><thead><tr><th>File</th><th>Learner</th><th>Status</th><th></th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td>${esc(r.file.name)}</td><td>${esc(r.name || "–")}</td><td>${state(r)}</td><td>${r.lid ? `<button class="btn ghost" data-act="openLearner" data-lid="${r.lid}">${r.ok ? "Open" : "Check"}</button>` : ""}</td></tr>`).join("")}
+    </tbody></table></div>` : `<p class="note small">No Word files in To mark yet. Copy them in, then tap Refresh.</p>`}
+    <div class="row">
+      <button class="btn primary" data-act="markFolder" ${aiJob || !fresh || !caps.sample ? "disabled" : ""}>${fresh ? `Mark ${fresh} new file${fresh === 1 ? "" : "s"}` : "Nothing new to mark"}</button>
+      <button class="btn" data-act="saveAllDone" ${toSave ? "" : "disabled"}>Save ${toSave || ""} approved to Completed</button>
+    </div></div>`;
+}
+function localPanels() {
+  if (window.claude) return "";
+  const has = !!getKey();
+  return `<div class="panel"><h2>Claude on this computer</h2>
+    <p class="small muted">To mark with Claude outside claude.ai, the app needs a Claude API key from the Claude Console (console.anthropic.com → API keys). API use is paid separately from a Claude subscription. Marking uses ${esc(MARK_MODEL)}; expect roughly 10p to 40p per learner, depending on the length of the work.</p>
+    <p class="small muted">The key is kept in this browser on this computer only. It isn't in backups. Learners' work is sent to Anthropic for marking, so follow your college's policy on sharing learner work.</p>
+    ${has ? `<p class="okline">✓ A key is saved on this computer.</p><div class="row"><button class="btn" data-act="testKey">Test the connection</button><button class="btn ghost" data-act="forgetKey" data-confirm="Tap again to remove the key">Remove key</button></div>`
+          : `<label class="f">Claude API key<input type="password" id="s-key" autocomplete="off" placeholder="sk-ant-…"></label><div><button class="btn primary" data-act="saveKey">Save key</button></div>`}
+  </div>
+  <div class="panel"><h2>Working folder</h2>${folderPanelShort()}</div>`;
+}
+function folderPanelShort() {
+  if (!canFolders()) return `<p class="small muted">Open this page in Google Chrome or Microsoft Edge to mark straight from a folder.</p>`;
+  if (folder.state === "ready") return `<p class="small muted">Using <b>${esc(folder.root.name)}</b>: ${folder.files.length} Word file${folder.files.length === 1 ? "" : "s"} in To mark, ${folder.done.size} in Completed. Mark them from an assignment's Batch upload tab.</p><div><button class="btn ghost" data-act="pickFolder">Change folder</button></div>`;
+  if (folder.state === "permission") return `<p class="small muted">The browser needs your permission again.</p><div><button class="btn primary" data-act="reconnectFolder">Allow access</button></div>`;
+  return `<p class="small muted">Choose a folder. The app makes <b>To mark</b> and <b>Completed</b> inside it.</p><div><button class="btn primary" data-act="pickFolder">Choose working folder</button></div>`;
+}
+
 /* ---------- example ---------- */
 function loadExample() {
   const names = ["Sample Learner 1", "Sample Learner 2", "Sample Learner 3", "Sample Learner 4", "Sample Learner 5", "Sample Learner 6"];
@@ -1488,11 +1700,13 @@ async function boot() {
       } catch (e) { console.error(e); }
     }
     if (!backend) backend = localBackend();
+    if (!window.claude) useLocalClaude();
   }
   try {
     docs = await Promise.race([backend.loadAll(), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 12000))]);
   } catch (e) { console.error(e); loadFailed = true; }
   render();
+  if (!window.claude && !loadFailed && folder.state === "none") restoreFolder();
 }
 boot();
 </script>

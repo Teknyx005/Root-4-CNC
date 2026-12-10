@@ -1,0 +1,5 @@
+# Learners' work and marked copies stay on this computer, never in git.
+To mark/*
+!To mark/README.txt
+Completed/*
+!Completed/README.txt
