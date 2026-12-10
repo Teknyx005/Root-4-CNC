@@ -991,7 +991,7 @@ How to mark:
 5. For anything incorrect, partly correct or missing, say what is wrong or missing and why it matters, then GUIDE the learner without giving the answer. Everything the learner reads ("problem", "hint", "feedback", "comment", "strengths", "overall", "action") must never state the correct answer, value, calculation result, code or wording, and must never repeat the expected answers or marking guidance above. Guide instead: point to the concept, formula, unit conversion, standard, process step or part of their own work to revisit, or ask a question that leads them to spot the error themselves (e.g. "Check the units you used for the cutter diameter in your spindle speed calculation", not "It should be 2,387 rev/min"). Put the correct answer only in "assessorNote", which the learner never sees.
 
 Reply with only JSON in exactly this shape:
-{"questions":[{"ref":"Task 1a","question":"the question wording","criteria":["A.P1"],"where":"page or heading where the answer is","quote":"5 to 15 words copied exactly, character for character, from the learner's answer to this question (used to place a comment in their Word document); empty if there is no answer","answer":"short summary of what the learner answered","verdict":"correct","strengths":"what is good and why","checks":[{"claim":"a statement or calculation the learner made","verdict":"correct","hint":"if not correct: a guiding prompt that helps the learner find the error themselves, without stating the correct value; otherwise empty","assessorNote":"if not correct: the correct statement or value, for the assessor only; otherwise empty"}],"issues":[{"problem":"what is wrong or missing, without giving the answer","hint":"guidance that points the learner to what to revisit or think about, without giving the answer","assessorNote":"what a correct answer would include, for the assessor only"}],"feedback":"1-2 sentence comment to the learner on this question, without giving the answer"}],
+{"questions":[{"ref":"Task 1a","question":"the question wording","criteria":["A.P1"],"where":"page or heading where the answer is","quote":"5 to 15 words copied exactly, character for character, from the learner's answer to this question (used to place a comment in their Word document); empty if there is no answer","answer":"short summary of what the learner answered","verdict":"correct","strengths":"what is good and why","strengthsQuote":"5 to 15 words copied exactly, character for character, from the learner's work that show this strength; empty if none","checks":[{"claim":"a statement or calculation the learner made","quote":"the learner's own words for this statement or calculation, 3 to 15 words copied exactly, character for character, from the learner's work","verdict":"correct","hint":"if not correct: a guiding prompt that helps the learner find the error themselves, without stating the correct value; otherwise empty","assessorNote":"if not correct: the correct statement or value, for the assessor only; otherwise empty"}],"issues":[{"problem":"what is wrong or missing, without giving the answer","quote":"3 to 15 words copied exactly, character for character, from the learner's work that this point is about; empty if the point is about something left out","hint":"guidance that points the learner to what to revisit or think about, without giving the answer","assessorNote":"what a correct answer would include, for the assessor only"}],"feedback":"1-2 sentence comment to the learner on this question, without giving the answer"}],
 "criteria":[{"code":"A.P1","outcome":"a","fromQuestions":["Task 1a"],"basis":"how the question results led to this decision","strengths":"what is good about the evidence","issues":[{"where":"question ref","problem":"what is missing for this criterion, without giving the answer","hint":"guidance on what to develop, without giving the answer","assessorNote":"what is needed, for the assessor only"}],"comment":"1-3 sentence assessor comment for this criterion"}],
 "overall":"2-4 sentences of overall feedback: strengths first, then the main improvements, and whether the work as a whole is at Level 3 standard",
 "action":"specific actions to improve or to reach the next grade",
@@ -1396,23 +1396,43 @@ async function buildMarkedDocx(a, lid, file) {
   const paras = body ? [...body.getElementsByTagNameNS(W, "p")] : [];
   if (!paras.length) throw new Error("No paragraphs");
   const norm = x => str(x).toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9]+/g, " ").trim();
-  const ptext = paras.map(p => norm([...p.getElementsByTagNameNS(W, "t")].map(t => t.textContent).join("")));
-  const top = Math.max(0, ptext.findIndex(t => t));
-  const find = (quote, ref) => {
-    const q = norm(quote);
-    if (q) {
-      let i = ptext.findIndex(t => t.includes(q)); if (i >= 0) return i;
-      const w = q.split(" ");
-      if (w.length > 5) { i = ptext.findIndex(t => t.includes(w.slice(0, 5).join(" "))); if (i < 0) i = ptext.findIndex(t => t.includes(w.slice(-5).join(" "))); if (i >= 0) return i; }
+  // Each paragraph's text in the same normalised form, with a map from every character back to the w:t node and offset it came from.
+  const info = p => {
+    let n = "", sp = true; const map = [];
+    for (const t of p.getElementsByTagNameNS(W, "t")) {
+      const tx = t.textContent;
+      for (let o = 0; o < tx.length; o++) {
+        const ch = tx[o].toLowerCase();
+        if (/[a-z0-9]/.test(ch)) { n += ch; map.push([t, o]); sp = false; } else if (!sp) { n += " "; map.push([t, o]); sp = true; }
+      }
     }
-    const r = norm(ref); if (r) { const i = ptext.findIndex(t => (" " + t + " ").includes(" " + r + " ")); if (i >= 0) return i; }
-    return -1;
+    return { n, map };
   };
+  const pinfo = paras.map(info);
+  const top = Math.max(0, pinfo.findIndex(x => x.n.trim()));
+  // Finds the learner's words: the whole quote, else its first or last six words. Looks from the question's answer onwards first.
+  const locate = (quote, from = 0) => {
+    const q = norm(quote); if (!q) return null;
+    const w = q.split(" "); const tries = [q]; if (w.length > 6) tries.push(w.slice(0, 6).join(" "), w.slice(-6).join(" "));
+    const order = [...paras.keys()].slice(from).concat([...paras.keys()].slice(0, from));
+    for (const t of tries) for (const pi of order) { const i = pinfo[pi].n.indexOf(t); if (i >= 0) return { pi, s: i, e: i + t.length - 1 }; }
+    return null;
+  };
+  const refPara = ref => { const r = norm(ref); return r ? pinfo.findIndex(x => (" " + x.n + " ").includes(" " + r + " ")) : -1; };
   const author = settings().assessor || a.assessor || "Assessor";
   const initials = author.split(/\s+/).map(w => w.charAt(0)).join("").slice(0, 3).toUpperCase() || "A";
   const date = new Date().toISOString().replace(/\.\d+Z$/, "Z");
-  const addComment = (pi, text) => {
-    const id = String(nextId++); const p = paras[pi];
+  // Splits the run holding w:t node t so that a new run starts at character off; returns the new w:t.
+  const splitRun = (t, off) => {
+    const r = t.parentNode, kids = [...r.childNodes], ti = kids.indexOf(t), r2 = r.cloneNode(true), kids2 = [...r2.childNodes], tx = t.textContent;
+    t.textContent = tx.slice(0, off); t.setAttributeNS(XMLNS, "xml:space", "preserve");
+    kids.slice(ti + 1).forEach(k => r.removeChild(k));
+    const t2 = kids2[ti]; t2.textContent = tx.slice(off); t2.setAttributeNS(XMLNS, "xml:space", "preserve");
+    kids2.slice(0, ti).forEach(k => { if (!(k.namespaceURI === W && k.localName === "rPr")) r2.removeChild(k); });
+    r.parentNode.insertBefore(r2, r.nextSibling); return t2;
+  };
+  const addComment = (loc, text) => {
+    const id = String(nextId++);
     const c = cdoc.createElementNS(W, "w:comment");
     c.setAttributeNS(W, "w:id", id); c.setAttributeNS(W, "w:author", author); c.setAttributeNS(W, "w:date", date); c.setAttributeNS(W, "w:initials", initials);
     for (const line of text.split("\n")) {
@@ -1421,25 +1441,57 @@ async function buildMarkedDocx(a, lid, file) {
     }
     cdoc.documentElement.appendChild(c);
     const mark = tag => { const e = doc.createElementNS(W, tag); e.setAttributeNS(W, "w:id", id); return e; };
-    const pPr = [...p.childNodes].find(n => n.namespaceURI === W && n.localName === "pPr");
-    p.insertBefore(mark("w:commentRangeStart"), pPr ? pPr.nextSibling : p.firstChild);
-    p.appendChild(mark("w:commentRangeEnd"));
-    const ref = doc.createElementNS(W, "w:r"); ref.appendChild(mark("w:commentReference")); p.appendChild(ref);
+    const p = paras[loc.pi]; const lift = n => { while (n.parentNode !== p) n = n.parentNode; return n; };
+    const ref = doc.createElementNS(W, "w:r"); ref.appendChild(mark("w:commentReference"));
+    if (loc.s == null) {   // whole paragraph
+      const pPr = [...p.childNodes].find(n => n.namespaceURI === W && n.localName === "pPr");
+      p.insertBefore(mark("w:commentRangeStart"), pPr ? pPr.nextSibling : p.firstChild); p.appendChild(mark("w:commentRangeEnd")); p.appendChild(ref);
+      return;
+    }
+    const { map } = pinfo[loc.pi];
+    let [ts, os] = map[loc.s]; let [te, oe] = map[loc.e];
+    if (oe + 1 < te.textContent.length) splitRun(te, oe + 1);          // end first, so the start offsets stay right
+    if (os > 0) { const same = ts === te; ts = splitRun(ts, os); if (same) te = ts; }   // both ends in one run: the end is now in the new run
+    const endNode = lift(te.parentNode);
+    p.insertBefore(mark("w:commentRangeStart"), lift(ts.parentNode));
+    p.insertBefore(ref, endNode.nextSibling); p.insertBefore(mark("w:commentRangeEnd"), ref);
+    pinfo[loc.pi] = info(p);   // the runs changed, so re-read this paragraph for the next comment
   };
 
-  const rv = reviewOf(a, lid); const res = (rv && rv.result) || {}; const mk = markOf(a, lid);
+  const rv = reviewOf(a, lid); const mk = markOf(a, lid);
   let count = 0, unplaced = 0;
   // Overall feedback and the action to improve stay in the mark book and record; they are not added to the Word file.
   const qres = rvQs(rv);
   for (const q of qres) {
     const aq = matchQ(a, q.ref); const own = aq && mk.q ? mk.q[aq.id] : null;
-    const k = own && own.v ? own.v : verdictKey(q.verdict);
-    const text = (own && str(own.fb).trim()) || qComment(q); if (!text) continue;
-    let pi = find(q.quote, q.ref); const placed = pi >= 0; if (!placed) { pi = top; unplaced++; }
-    addComment(pi, `${q.ref} (${QV[k].word.toLowerCase()})${placed ? "" : ". This answer wasn't found in the document."}\n${text}`); count++;
+    const k = own && own.v ? own.v : verdictKey(q.verdict); const head = `${q.ref} (${QV[k].word.toLowerCase()})`;
+    const ans = locate(q.quote); const rp = refPara(q.ref); const from = ans ? ans.pi : Math.max(0, rp);
+    const fallback = () => ans || (rp >= 0 ? { pi: rp } : null);
+    const ownText = own ? str(own.fb).trim() : "";
+    if (ownText && ownText !== qComment(q) && ownText !== qCommentCorrect(q)) {   // the assessor wrote their own comment: keep it whole
+      const at = fallback(); if (!at) unplaced++;
+      addComment(at || { pi: top }, `${head}${at ? "" : ". This answer wasn't found in the document."}\n${ownText}`); count++; continue;
+    }
+    // One comment per point, on the learner's own words for that point.
+    const exact = [], general = [];
+    const point = (quote, text, textIfLoose) => { const at = locate(quote, from); if (at) exact.push([at, text]); else general.push(textIfLoose || text); };
+    if (str(q.strengths).trim()) point(q.strengthsQuote, "What's good: " + str(q.strengths).trim());
+    for (const c of arr(q.checks)) if (c && verdictKey(c.verdict) !== "c" && str(c.claim).trim()) {
+      const h = hintOf(c);
+      point(c.quote || c.claim, `Check this${verdictKey(c.verdict) === "p" ? ": partly right" : ""}.${h ? " " + h : ""}`, `Check again: "${str(c.claim).trim()}".${h ? " " + h : ""}`);
+    }
+    for (const x of arr(q.issues)) if (x && !x._off && str(x.problem).trim()) point(x.quote, "To improve: " + str(x.problem).trim() + (hintOf(x) ? " Think about: " + hintOf(x) : ""));
+    if (str(q.feedback).trim()) general.unshift(str(q.feedback).trim());
+    if (!exact.length && !general.length) general.push(k === "c" ? "Correct." : "");
+    exact.sort((u, v) => u[0].pi - v[0].pi || u[0].s - v[0].s);
+    exact.forEach(([at, text], i) => { addComment(at, (i === 0 && !general.length ? head + " – " : q.ref + ": ") + text); count++; });
+    if (general.length) {
+      const at = fallback(); if (!at) unplaced++;
+      addComment(at || { pi: top }, `${head}${at ? "" : ". This answer wasn't found in the document."}\n${general.filter(Boolean).join("\n")}`); count++;
+    }
   }
   if (!qres.length) {   // no question-level results: comment on each criterion instead
-    for (const c of a.criteria) { const t = str(mk.cc[c.id]).trim(); if (t) { addComment(top, `${c.code}: ${t}`); count++; } }
+    for (const c of a.criteria) { const t = str(mk.cc[c.id]).trim(); if (t) { addComment({ pi: top }, `${c.code}: ${t}`); count++; } }
   }
 
   const ser = new XMLSerializer();
