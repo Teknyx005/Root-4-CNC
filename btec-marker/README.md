@@ -34,6 +34,10 @@ A single-page app for marking Level 3 BTEC National assignments (marked to the L
   red cell). It can't be achieved, including on a resubmission or retake: the app won't change it to Achieved, and
   re-marking keeps it Missing. Claude only suggests Missing for M or D criteria with no attempt at all, and gives no
   hints for them. Pass criteria are never Missing (they stay Not yet, so they can be resubmitted).
+- **Override Claude's question results**: each question in Claude's review has a "Your mark" row (Correct / Partly /
+  Incorrect / Missing). Changing it overrides Claude's verdict everywhere (mark book, record, Word comments). If you
+  haven't edited the comment, it switches to fit: marking a question Correct keeps only what's good. Your own wording is
+  never replaced. Then check the criteria that question feeds.
 - **Exports**: CSV of the grid per assignment, and a full JSON backup / restore.
 
 ## Using it

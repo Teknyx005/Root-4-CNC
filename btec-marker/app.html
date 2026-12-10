@@ -125,6 +125,7 @@ table.mk thead .name { background: var(--surface-2); z-index: 2 }
 .seg button[aria-pressed="true"].q-c { background: var(--g-d-soft); color: var(--g-d); font-weight: 600 }
 .seg button[aria-pressed="true"].q-p { background: var(--g-m-soft); color: var(--g-m); font-weight: 600 }
 .seg button[aria-pressed="true"].q-i, .seg button[aria-pressed="true"].q-m { background: var(--g-u-soft); color: var(--g-u); font-weight: 600 }
+.seg button[aria-pressed="true"][data-v="x"] { background: var(--g-u); color: #fff; font-weight: 600 }
 .seg button[aria-pressed="true"][data-v=""] { background: var(--surface-2); color: var(--ink) }
 .bank-pick { max-width: 260px; font-size: .85rem; padding: 5px 8px }
 .learner-head { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between }
@@ -628,6 +629,15 @@ const actions = {
   addQ: () => { const a = docs[view.id]; a.questions = [...arr(a.questions), { id: newId("q"), ref: "Q" + (arr(a.questions).length + 1), text: "", crit: "", model: "" }]; persist(a); render(); },
   delQ: t => { const a = docs[view.id]; a.questions = arr(a.questions).filter(q => q.id !== t.dataset.qid); persist(a); render(); },
   acceptQAI: t => { const a = docs[view.id]; const q = arr((reviewOf(a, view.lid) || {}).result?.questions).filter(x => x && str(x.ref).trim())[+t.dataset.i]; if (!q) return; applyQ(a, markOf(a, view.lid), q); persist(a); render(); },
+  overQ: t => {
+    const a = docs[view.id]; const q = arr((reviewOf(a, view.lid) || {}).result?.questions).filter(x => x && str(x.ref).trim())[+t.dataset.i]; if (!q) return;
+    const mk = markOf(a, view.lid); const aq = ensureQ(a, q); mk.q ||= {}; const cur = mk.q[aq.id] || {}; const v = t.dataset.v;
+    // Keep the assessor's own wording; only swap in a fitting suggested comment if the comment hasn't been edited.
+    const auto = !str(cur.fb).trim() || cur.fb === qComment(q) || cur.fb === qCommentCorrect(q);
+    mk.q[aq.id] = { v, fb: auto ? (v === "c" ? qCommentCorrect(q) : qComment(q)) : cur.fb };
+    persist(a); render();
+    const crits = critList(aq); toast(`${aq.ref} marked ${QV[v].word.toLowerCase()}.${crits.length ? " Check " + crits.join(", ") + " below." : ""}${auto ? "" : " Your comment was kept."}`);
+  },
   acceptQsAI: () => { const a = docs[view.id]; const mk = markOf(a, view.lid); let n = 0; for (const q of arr((reviewOf(a, view.lid) || {}).result?.questions)) if (q && applyQ(a, mk, q)) n++; persist(a); render(); toast(`Used marks for ${n} questions`); },
   adoptQsAI: () => { const a = docs[view.id]; const qres = arr((reviewOf(a, view.lid) || {}).result?.questions).filter(q => q && str(q.ref).trim());
     a.questions = qres.map(q => ({ id: newId("q"), ref: str(q.ref).trim(), text: str(q.question).trim(), crit: arr(q.criteria).map(normCode).join(", "), model: "" }));
@@ -997,6 +1007,14 @@ const normRef = r => str(r).toLowerCase().replace(/[^a-z0-9]/g, "");
 const critList = q => str(q && q.crit).split(/[,;\s]+/).map(normCode).filter(Boolean);
 const matchQ = (a, ref) => arr(a.questions).find(q => normRef(q.ref) === normRef(ref)) || null;
 const qvChip = (k, label) => `<span class="qv ${k || ""}" title="${esc(QV[k] ? QV[k].word : "Not marked")}">${esc(label)} ${QV[k] ? QV[k].sym : "·"}</span>`;
+// The learner-facing comment for a question once the assessor has decided it is correct: what's good, no "to improve" points.
+function qCommentCorrect(q) { return [str(q.feedback).trim(), str(q.strengths).trim() && "What's good: " + str(q.strengths).trim()].filter(Boolean).join("\n") || "Correct."; }
+// Find the assignment's question for a Claude result, adding it to the assignment if it isn't there yet.
+function ensureQ(a, q) {
+  let aq = matchQ(a, q.ref); if (aq) return aq;
+  aq = { id: newId("q"), ref: str(q.ref).trim(), text: str(q.question).trim(), crit: arr(q.criteria).map(normCode).join(", "), model: "" };
+  (a.questions ||= []).push(aq); return aq;
+}
 function qComment(q) {
   const parts = [];
   if (str(q.feedback).trim()) parts.push(str(q.feedback).trim());
@@ -1040,10 +1058,13 @@ function questionsEditor(a) {
 }
 function qCard(a, mk, q, i) {
   const k = verdictKey(q.verdict); const aq = matchQ(a, q.ref);
-  const used = aq && ((mk.q || {})[aq.id] || {}).v === k && ((mk.q || {})[aq.id] || {}).fb === qComment(q);
+  const own = aq ? ((mk.q || {})[aq.id] || {}) : {};
+  const used = aq && own.v === k && own.fb === qComment(q);
+  const over = own.v && own.v !== k;
   return `<div class="ai-crit">
-    <div class="row between"><div><span class="code">${esc(q.ref)}</span> ${qvChip(k, QV[k].word)} ${arr(q.criteria).map(c => `<span class="critchip">${esc(c)}</span>`).join(" ")}</div>
+    <div class="row between"><div><span class="code">${esc(q.ref)}</span> <span class="small muted">Claude:</span> ${qvChip(k, QV[k].word)} ${arr(q.criteria).map(c => `<span class="critchip">${esc(c)}</span>`).join(" ")}</div>
       ${aq ? `<button class="btn" data-act="acceptQAI" data-i="${i}" ${used ? "disabled" : ""}>${used ? "Used" : "Use this"}</button>` : ""}</div>
+    <div class="row"><span class="small muted">Your mark${over ? " (changed)" : ""}:</span><div class="seg" role="group" aria-label="Your mark for ${esc(q.ref)}">${["c", "p", "i", "m"].map(v => `<button data-act="overQ" data-i="${i}" data-v="${v}" aria-pressed="${own.v === v}" class="q-${v}">${v === "p" ? "Partly" : QV[v].word}</button>`).join("")}</div></div>
     ${str(q.question).trim() && !aq ? `<p class="small muted">${esc(q.question)}</p>` : ""}
     ${str(q.answer).trim() ? `<p><b>Learner's answer${q.where ? ` (${esc(q.where)})` : ""}:</b> ${esc(q.answer)}</p>` : ""}
     ${arr(q.checks).length ? `<ul class="checks">${arr(q.checks).filter(Boolean).map(c => { const ck = verdictKey(c.verdict); return `<li>${qvChip(ck, QV[ck].word)}<span>${esc(c.claim)}${ck !== "c" && hintOf(c) ? `<div class="should"><b>Guidance:</b> ${esc(hintOf(c))}</div>` : ""}${ck !== "c" ? noteHtml(c) : ""}</span></li>`; }).join("")}</ul>` : ""}
