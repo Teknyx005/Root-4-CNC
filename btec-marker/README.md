@@ -26,6 +26,10 @@ A single-page app for marking Level 3 BTEC National assignments (marked to the L
   learner's answer. Comments use your edited mark-book text where you've changed it, and never contain the answers
   (those stay on screen for the assessor only). Batch upload can download every marked file as one .zip. The original
   file is kept only while the page is open; after a reload, choose it again in the "Comments in Word" section.
+- **Criteria comments in the overall feedback**: accepting Claude's suggestions fills the Overall feedback box with the
+  overall comment followed by a "Criteria feedback" section (each criterion's outcome and comment), ready to paste into
+  the assessment record. "Update criteria comments" rebuilds that section after you edit criterion comments, and
+  "Copy overall feedback" copies the whole box.
 - **Exports**: CSV of the grid per assignment, and a full JSON backup / restore.
 
 ## Using it

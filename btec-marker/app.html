@@ -488,8 +488,8 @@ function vLearner() {
       </div>`; }).join("")}</div></div>
     <div class="panel">
       <h2>Feedback</h2>
-      <label class="f">Overall feedback<textarea id="m-fb" data-bind="mark:fb" rows="4">${esc(mk.fb)}</textarea></label>
-      <div>${bankSel("m-fb")}</div>
+      <label class="f">Overall feedback<textarea id="m-fb" data-bind="mark:fb" rows="${mk.fb && mk.fb.includes(CRIT_HEAD) ? 12 : 4}">${esc(mk.fb)}</textarea></label>
+      <div class="row"><button class="btn" data-act="copyOverall">Copy overall feedback</button><button class="btn" data-act="critFb" title="Adds or updates the criteria section from the comments above">${mk.fb && mk.fb.includes(CRIT_HEAD) ? "Update criteria comments" : "Add criteria comments"}</button>${bankSel("m-fb")}</div>
       <label class="f">Action to improve / feed-forward<textarea id="m-ff" data-bind="mark:ff" rows="3">${esc(mk.ff)}</textarea></label>
       <div>${bankSel("m-ff")}</div>
       <div class="row">
@@ -611,7 +611,7 @@ const actions = {
   acceptAllAI: () => { const a = docs[view.id]; const rv = reviewOf(a, view.lid); if (!rv) return; const mk = markOf(a, view.lid); let n = 0;
     for (const c of a.criteria) { const r = findRes(rv, c); if (r) { mk.c[c.id] = r.outcome === "a" ? "a" : "n"; mk.cc[c.id] = aiComment(r); n++; } }
     for (const q of arr((rv.result || {}).questions)) if (q && str(q.ref).trim()) applyQ(a, mk, q);
-    const res = rv.result || {}; if (res.overall) mk.fb = String(res.overall); if (res.action) mk.ff = String(res.action); if (!mk.ass) mk.ass = today();
+    const res = rv.result || {}; mk.fb = withCriteria(a, mk, str(res.overall).trim()); if (res.action) mk.ff = String(res.action); if (!mk.ass) mk.ass = today();
     persist(a); render(); toast(`Accepted suggestions for ${n} criteria. Check them before you sign off.`); },
   setQ: t => { const a = docs[view.id]; const mk = markOf(a, view.lid); mk.q ||= {}; const cur = mk.q[t.dataset.qid] || {}; mk.q[t.dataset.qid] = { ...cur, v: cur.v === t.dataset.v ? "" : t.dataset.v }; persist(a); render(); },
   addQ: () => { const a = docs[view.id]; a.questions = [...arr(a.questions), { id: newId("q"), ref: "Q" + (arr(a.questions).length + 1), text: "", crit: "", model: "" }]; persist(a); render(); },
@@ -621,9 +621,15 @@ const actions = {
   adoptQsAI: () => { const a = docs[view.id]; const qres = arr((reviewOf(a, view.lid) || {}).result?.questions).filter(q => q && str(q.ref).trim());
     a.questions = qres.map(q => ({ id: newId("q"), ref: str(q.ref).trim(), text: str(q.question).trim(), crit: arr(q.criteria).map(normCode).join(", "), model: "" }));
     persist(a); render(); toast(`Saved ${a.questions.length} questions. Check them on Details & criteria.`); },
-  acceptFbAI: () => { const a = docs[view.id]; const res = reviewOf(a, view.lid)?.result || {}; const mk = markOf(a, view.lid); if (res.overall) mk.fb = String(res.overall); if (res.action) mk.ff = String(res.action); persist(a); render(); toast("Feedback added"); },
+  acceptFbAI: () => { const a = docs[view.id]; const rv = reviewOf(a, view.lid); const res = rv?.result || {}; const mk = markOf(a, view.lid); mk.fb = withCriteria(a, mk, str(res.overall).trim(), rv); if (res.action) mk.ff = String(res.action); persist(a); render(); toast("Feedback added"); },
   csv: () => { const a = docs[view.id]; saveFile(fileSafe(`${a.unit} ${a.title} marks`) + ".csv", buildCsv(a)); },
   record: () => { const a = docs[view.id]; const l = learnersOf(a).find(x => x.id === view.lid); saveFile(fileSafe(`${l.name} ${a.unit} ${a.title} assessment record`) + ".html", buildRecord(a, l)); },
+  critFb: () => { const a = docs[view.id]; const mk = markOf(a, view.lid); mk.fb = withCriteria(a, mk, overallPart(mk.fb)); persist(a); render(); toast(mk.fb.includes(CRIT_HEAD) ? "Criteria comments added to the overall feedback" : "There are no criteria comments to add yet"); },
+  copyOverall: () => {
+    const mk = markOf(docs[view.id], view.lid); const text = str(mk.fb); if (!text.trim()) return toast("The overall feedback is empty");
+    const fallback = () => { const o = $("#m-fb"); o.focus(); o.select(); toast("Copying isn't allowed here. The feedback is selected; copy it yourself."); };
+    try { navigator.clipboard.writeText(text).then(() => toast("Overall feedback copied"), fallback); } catch (e) { fallback(); }
+  },
   copyFb: () => {
     const a = docs[view.id]; const l = learnersOf(a).find(x => x.id === view.lid); const text = buildFeedbackText(a, l);
     const fallback = () => { const o = $("#copyOut"); o.value = text; o.hidden = false; o.focus(); o.select(); toast("Copying isn't allowed here. The text is selected below; copy it yourself."); };
@@ -716,7 +722,7 @@ function buildFeedbackText(a, l) {
   if (arr(a.questions).length) { lines.push("", "Questions:"); for (const q of a.questions) { const r = (mk.q || {})[q.id] || {}; lines.push(`${q.ref} ${QV[r.v] ? QV[r.v].word : "Not marked"}${r.fb ? " – " + r.fb.replace(/\n/g, " ") : ""}`); } lines.push("", "Criteria:"); }
   for (const c of a.criteria) lines.push(`${c.code} ${({ a: "Achieved", n: "Not yet achieved" }[mk.c[c.id]] || "Not assessed")}${mk.cc[c.id] ? " – " + mk.cc[c.id] : ""}`);
   lines.push("", "Grade: " + Object.entries(g).map(([k, v]) => (k === "*" ? "" : "Aim " + k + ": ") + gradeWord(v)).join(", "));
-  if (mk.fb) lines.push("", "Feedback: " + mk.fb);
+  if (overallPart(mk.fb)) lines.push("", "Feedback: " + overallPart(mk.fb));   // criteria are already listed above
   if (mk.ff) lines.push("", "Action to improve: " + mk.ff);
   return lines.join("\n");
 }
@@ -947,6 +953,21 @@ LEARNER NAME: This file is one learner's submission. Its file name is "${nameFro
 }
 const reviewOf = (a, lid) => docs["r_" + a.id + "_" + lid] || null;
 function findRes(rv, c) { if (!rv || !rv.result) return null; return arr(rv.result.criteria).find(r => r && normCode(r.code) === normCode(c.code)) || null; }
+const CRIT_HEAD = "Criteria feedback:";
+const overallPart = fb => { const t = str(fb); const i = t.indexOf(CRIT_HEAD); return (i >= 0 ? t.slice(0, i) : t).trim(); };
+// Overall feedback followed by each criterion's outcome and comment, ready to copy into the assessment record.
+// Uses the mark-book comment where there is one, otherwise Claude's suggestion from the review (rv).
+function withCriteria(a, mk, overall, rv) {
+  const lines = [];
+  for (const c of a.criteria) {
+    const r = rv ? findRes(rv, c) : null;
+    const comment = str(mk.cc[c.id]).trim() || (r ? aiComment(r) : "");
+    const v = mk.c[c.id] || (r ? (r.outcome === "a" ? "a" : "n") : "");
+    if (!comment && !v) continue;
+    lines.push(`${c.code} – ${({ a: "Achieved", n: "Not yet achieved" })[v] || "Not assessed"}${comment ? ":\n" + comment : ""}`);
+  }
+  return [overall, lines.length ? CRIT_HEAD + "\n\n" + lines.join("\n\n") : ""].filter(Boolean).join("\n\n");
+}
 function aiComment(r) {
   const parts = [];
   if (str(r.comment).trim()) parts.push(str(r.comment).trim());
@@ -1123,7 +1144,7 @@ function reviewHtml(a, rv, mk) {
       <div class="scroll" style="margin-top:10px"><table class="acc"><thead><tr><th>Result</th><th>What the learner said</th><th>Why</th><th>Correct answer (for you only)</th></tr></thead><tbody>
       ${acc.map(x => { const v = verdict(x.verdict); return `<tr><td><span class="v ${v}">${v === "correct" ? "Correct" : v === "partly" ? "Partly" : "Incorrect"}</span></td><td>${x.where ? `<span class="where">${esc(x.where)}</span><br>` : ""}${esc(x.claim)}</td><td>${esc(x.explanation)}</td><td>${esc(x.correct)}</td></tr>`; }).join("")}
       </tbody></table></div></details>` : ""}
-    ${str(res.overall).trim() || str(res.action).trim() ? `<div class="stack"><h3>Suggested feedback</h3>${str(res.overall).trim() ? `<p style="margin:0">${esc(res.overall)}</p>` : ""}${str(res.action).trim() ? `<p style="margin:0"><b>Action to improve:</b> ${esc(res.action)}</p>` : ""}<div><button class="btn" data-act="acceptFbAI">Use as feedback</button></div></div>` : ""}
+    ${str(res.overall).trim() || str(res.action).trim() ? `<div class="stack"><h3>Suggested feedback</h3>${str(res.overall).trim() ? `<p style="margin:0">${esc(res.overall)}</p>` : ""}${str(res.action).trim() ? `<p style="margin:0"><b>Action to improve:</b> ${esc(res.action)}</p>` : ""}<div><button class="btn" data-act="acceptFbAI">Use as feedback</button></div><p class="small muted" style="margin:0">The comment for each criterion is added under the overall feedback, so you can copy it all into the assessment record.</p></div>` : ""}
     ${wordSection(a, rv.lid)}
     <p class="small muted">Claude can make mistakes. You are the assessor, so check the work and these suggestions before accepting them.</p>`;
 }
@@ -1159,7 +1180,7 @@ function acceptReview(a, lid) {
   const rv = reviewOf(a, lid); if (!rv) return; const mk = markOf(a, lid);
   for (const c of a.criteria) { const r = findRes(rv, c); if (r) { mk.c[c.id] = r.outcome === "a" ? "a" : "n"; mk.cc[c.id] = aiComment(r); } }
   for (const q of arr((rv.result || {}).questions)) if (q && str(q.ref).trim()) applyQ(a, mk, q);
-  const res = rv.result || {}; if (res.overall) mk.fb = String(res.overall); if (res.action) mk.ff = String(res.action); if (!mk.ass) mk.ass = today();
+  const res = rv.result || {}; mk.fb = withCriteria(a, mk, str(res.overall).trim()); if (res.action) mk.ff = String(res.action); if (!mk.ass) mk.ass = today();
   persist(a);
 }
 function refreshBatch() { if (view.name === "assignment" && view.tab === "batch" && batch && view.id === batch.asgId) render(); else setSave(); }
