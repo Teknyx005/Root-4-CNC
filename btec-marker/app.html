@@ -278,6 +278,7 @@ function persist(doc) {
   docs[doc.id] = doc; dirty[doc.id] = true; setSave();
   clearTimeout(timers[doc.id]); timers[doc.id] = setTimeout(() => flush(doc.id), 600);
 }
+window.addEventListener("pagehide", () => { for (const id of Object.keys(dirty)) { clearTimeout(timers[id]); flush(id); } });   // save straight away if the page is closed
 async function flush(id) {
   if (inflight[id]) return;            // one write at a time per document
   if (!dirty[id]) return;
@@ -585,6 +586,24 @@ const actions = {
   markWork: () => markWork(),
   stopAI: () => { if (batch) batch.running = false; if (aiJob && aiJob.ctrl) aiJob.ctrl.abort(); },
   runBatch: () => runBatch(),
+  wordDoc: async t => {
+    const a = docs[view.id]; const lid = t.dataset.lid; const f = originals[a.id + "|" + lid]; const l = learnersOf(a).find(x => x.id === lid);
+    if (!f) return;
+    try {
+      const r = await buildMarkedDocx(a, lid, f);
+      await saveFile(fileSafe(`${l ? l.name : "Learner"} ${a.unit} ${a.title} marked`) + ".docx", r.blob);
+      if (r.unplaced) toast(`${r.unplaced} comment${r.unplaced === 1 ? " was" : "s were"} put at the top because the answer wasn't found in the document.`);
+    } catch (e) { console.error(e); toast("Couldn't add comments to that file. Check it's a Word .docx file."); }
+  },
+  wordZip: async () => {
+    const a = docs[batch.asgId]; await loadScript(LIBS.jszip); const zip = new window.JSZip(); let n = 0;
+    for (const r of batch.rows) {
+      const f = r.lid && originals[a.id + "|" + r.lid]; if (!f) continue;
+      try { const out = await buildMarkedDocx(a, r.lid, f); const l = learnersOf(a).find(x => x.id === r.lid); zip.file(fileSafe(`${l ? l.name : r.file.name} marked`) + ".docx", out.blob); n++; } catch (e) { console.error(e); }
+    }
+    if (!n) return toast("None of the files could be annotated.");
+    await saveFile(fileSafe(`${a.unit} ${a.title} marked Word files`) + ".zip", await zip.generateAsync({ type: "blob" }));
+  },
   acceptBatch: () => { const a = docs[batch.asgId]; let n = 0; for (const r of batch.rows) if (r.status === "Done" && r.lid) { acceptReview(a, r.lid); n++; } batch.accepted = true; render(); toast(`Accepted suggestions for ${n} learners. Check each one before you sign off.`); },
   discardBrief: () => { briefPreview = null; render(); },
   applyBrief: t => applyBrief(t.dataset.mode),
@@ -653,6 +672,7 @@ document.addEventListener("change", e => {
   }
   if (t.dataset.bform) { batchForm[t.dataset.bform] = t.type === "checkbox" ? t.checked : t.value; return; }
   if (t.dataset.actChange === "bgroup") { batchForm.groupId = t.value; render(); return; }
+  if (t.id === "annotFile" && t.files && t.files[0]) { originals[view.id + "|" + t.dataset.lid] = t.files[0]; render(); return; }
   if ((t.id === "briefFile" || t.id === "workFile" || t.id === "batchFile") && t.files) { pending[t.id] = [...t.files]; render(); return; }
   if (t.id === "restoreFile" && t.files[0]) {
     const r = new FileReader();
@@ -725,6 +745,7 @@ const LIBS = {
   pdf: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   pdfWorker: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js",
   mammoth: "https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js",
+  jszip: "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js",
 };
 const ACCEPT = ".pdf,.docx,.txt,.md,.jpg,.jpeg,.png,.webp,.gif";
 const pending = { briefFile: [], workFile: [], batchFile: [] };   // files chosen but not yet sent
@@ -915,7 +936,7 @@ How to mark:
 5. For anything incorrect, partly correct or missing, say what is wrong or missing and why it matters, then GUIDE the learner without giving the answer. Everything the learner reads ("problem", "hint", "feedback", "comment", "strengths", "overall", "action") must never state the correct answer, value, calculation result, code or wording, and must never repeat the expected answers or marking guidance above. Guide instead: point to the concept, formula, unit conversion, standard, process step or part of their own work to revisit, or ask a question that leads them to spot the error themselves (e.g. "Check the units you used for the cutter diameter in your spindle speed calculation", not "It should be 2,387 rev/min"). Put the correct answer only in "assessorNote", which the learner never sees.
 
 Reply with only JSON in exactly this shape:
-{"questions":[{"ref":"Task 1a","question":"the question wording","criteria":["A.P1"],"where":"page or heading where the answer is","answer":"short summary of what the learner answered","verdict":"correct","strengths":"what is good and why","checks":[{"claim":"a statement or calculation the learner made","verdict":"correct","hint":"if not correct: a guiding prompt that helps the learner find the error themselves, without stating the correct value; otherwise empty","assessorNote":"if not correct: the correct statement or value, for the assessor only; otherwise empty"}],"issues":[{"problem":"what is wrong or missing, without giving the answer","hint":"guidance that points the learner to what to revisit or think about, without giving the answer","assessorNote":"what a correct answer would include, for the assessor only"}],"feedback":"1-2 sentence comment to the learner on this question, without giving the answer"}],
+{"questions":[{"ref":"Task 1a","question":"the question wording","criteria":["A.P1"],"where":"page or heading where the answer is","quote":"5 to 15 words copied exactly, character for character, from the learner's answer to this question (used to place a comment in their Word document); empty if there is no answer","answer":"short summary of what the learner answered","verdict":"correct","strengths":"what is good and why","checks":[{"claim":"a statement or calculation the learner made","verdict":"correct","hint":"if not correct: a guiding prompt that helps the learner find the error themselves, without stating the correct value; otherwise empty","assessorNote":"if not correct: the correct statement or value, for the assessor only; otherwise empty"}],"issues":[{"problem":"what is wrong or missing, without giving the answer","hint":"guidance that points the learner to what to revisit or think about, without giving the answer","assessorNote":"what a correct answer would include, for the assessor only"}],"feedback":"1-2 sentence comment to the learner on this question, without giving the answer"}],
 "criteria":[{"code":"A.P1","outcome":"a","fromQuestions":["Task 1a"],"basis":"how the question results led to this decision","strengths":"what is good about the evidence","issues":[{"where":"question ref","problem":"what is missing for this criterion, without giving the answer","hint":"guidance on what to develop, without giving the answer","assessorNote":"what is needed, for the assessor only"}],"comment":"1-3 sentence assessor comment for this criterion"}],
 "overall":"2-4 sentences of overall feedback: strengths first, then the main improvements, and whether the work as a whole is at Level 3 standard",
 "action":"specific actions to improve or to reach the next grade",
@@ -939,7 +960,7 @@ const hintOf = x => str(x && x.hint).trim();
 const noteOf = x => str(x && (x.assessorNote || x.shouldSay || x.correct)).trim();   // older reviews used shouldSay / correct
 const noteHtml = x => noteOf(x) ? `<div class="small muted"><b>For you only (not added to feedback):</b> ${esc(noteOf(x))}</div>` : "";
 const QV = { c: { word: "Correct", sym: "✓" }, p: { word: "Partly correct", sym: "◐" }, i: { word: "Incorrect", sym: "✗" }, m: { word: "Missing", sym: "–" } };
-const verdictKey = v => ({ correct: "c", partly: "p", incorrect: "i", missing: "m" })[str(v).toLowerCase()] || "i";
+const verdictKey = v => { const t = str(v).toLowerCase().trim(); return /^(partly|partial)/.test(t) ? "p" : /^(incorrect|wrong|not)/.test(t) ? "i" : /^(missing|none|no answer)/.test(t) ? "m" : /^correct/.test(t) ? "c" : "i"; };
 const normRef = r => str(r).toLowerCase().replace(/[^a-z0-9]/g, "");
 const critList = q => str(q && q.crit).split(/[,;\s]+/).map(normCode).filter(Boolean);
 const matchQ = (a, ref) => arr(a.questions).find(q => normRef(q.ref) === normRef(ref)) || null;
@@ -1016,6 +1037,7 @@ async function markWork() {
     if (!data || !Array.isArray(data.criteria)) throw { code: "invalid_json" };
     persist({ id: "r_" + a.id + "_" + l.id, kind: "review", asg: a.id, lid: l.id, at: new Date().toISOString(), files: files.map(f => f.name),
       notes: [...r.notes, ...(cut ? ["The work was too long to send in full, so the end was cut off."] : [])], result: data });
+    const dx = files.find(f => /\.docx$/i.test(f.name)); if (dx) originals[a.id + "|" + l.id] = dx;
     if (view.lid === l.id) pending.workFile = [];
   } catch (e) { console.error(e); if (!e || e.code !== "cancelled") toast(aiError(e)); }
   aiJob = null; render();
@@ -1102,6 +1124,7 @@ function reviewHtml(a, rv, mk) {
       ${acc.map(x => { const v = verdict(x.verdict); return `<tr><td><span class="v ${v}">${v === "correct" ? "Correct" : v === "partly" ? "Partly" : "Incorrect"}</span></td><td>${x.where ? `<span class="where">${esc(x.where)}</span><br>` : ""}${esc(x.claim)}</td><td>${esc(x.explanation)}</td><td>${esc(x.correct)}</td></tr>`; }).join("")}
       </tbody></table></div></details>` : ""}
     ${str(res.overall).trim() || str(res.action).trim() ? `<div class="stack"><h3>Suggested feedback</h3>${str(res.overall).trim() ? `<p style="margin:0">${esc(res.overall)}</p>` : ""}${str(res.action).trim() ? `<p style="margin:0"><b>Action to improve:</b> ${esc(res.action)}</p>` : ""}<div><button class="btn" data-act="acceptFbAI">Use as feedback</button></div></div>` : ""}
+    ${wordSection(a, rv.lid)}
     <p class="small muted">Claude can make mistakes. You are the assessor, so check the work and these suggestions before accepting them.</p>`;
 }
 
@@ -1182,6 +1205,7 @@ async function runBatch() {
       row.lid = l.id; row.name = l.name; row.found = cleanName(data.learnerName) ? "work" : "file name";
       persist({ id: "r_" + a.id + "_" + l.id, kind: "review", asg: a.id, lid: l.id, at: new Date().toISOString(), files: [row.file.name],
         notes: [...r.notes, ...(cut ? ["The work was too long to send in full, so the end was cut off."] : [])], result: data });
+      if (/\.docx$/i.test(row.file.name)) originals[a.id + "|" + l.id] = row.file;
       if (batch.auto) acceptReview(a, l.id);
       row.grades = aimGrades(a, suggestedMark(a, data));
       row.status = "Done";
@@ -1225,6 +1249,7 @@ function batchResults(b) {
   return `<div class="panel">
     <div class="row between"><h2>${b.running ? `Marking ${done + 1} of ${b.rows.length}…` : `${done} of ${b.rows.length} marked`}</h2>
       ${!b.running && done && !b.auto && !b.accepted ? `<button class="btn primary" data-act="acceptBatch" data-confirm="Tap again: replaces outcomes, comments and feedback">Accept all suggestions</button>` : ""}</div>
+    ${!b.running && b.rows.some(r => r.lid && originals[b.asgId + "|" + r.lid]) ? `<div><button class="btn" data-act="wordZip">Download marked Word files (.zip)</button></div>` : ""}
     <p class="small muted">Group: ${esc(b.groupName)}. Check each name. If one is wrong, rename the learner on the Groups page. ${b.auto || b.accepted ? "Suggestions are in the mark book; open each learner to check them." : "Open a learner to check Claude's suggestions and accept them."}</p>
     <div class="scroll"><table class="acc"><thead><tr><th>File</th><th>Learner</th><th>Status</th><th>Suggested grade</th><th></th></tr></thead><tbody>
     ${b.rows.map(r => `<tr>
@@ -1234,6 +1259,96 @@ function batchResults(b) {
       <td style="white-space:nowrap">${r.grades ? gradeChips(r.grades) : ""}</td>
       <td>${r.lid ? `<button class="btn ghost" data-act="openLearner" data-lid="${r.lid}">Open</button>` : ""}</td></tr>`).join("")}
     </tbody></table></div></div>`;
+}
+
+
+/* ----- comments in the learner's Word document ----- */
+const originals = {};   // "assignmentId|learnerId" -> the learner's original .docx (kept only while the page is open)
+function wordSection(a, lid) {
+  const f = originals[a.id + "|" + lid];
+  return `<div class="stack"><h3>Comments in Word</h3>
+    <p class="small muted">Adds the feedback to the learner's own Word document as comments next to each answer: guidance only, never the answers. It uses your edited comments where you've changed them, so check and accept the suggestions first.</p>
+    ${f ? `<div class="row"><button class="btn primary" data-act="wordDoc" data-lid="${lid}">Download marked Word document</button><span class="small muted">${esc(f.name)}</span></div>`
+        : `<label class="f">Choose the learner's Word file (.docx) to add comments to<input type="file" id="annotFile" data-lid="${lid}" accept=".docx"></label>`}
+  </div>`;
+}
+async function buildMarkedDocx(a, lid, file) {
+  await loadScript(LIBS.jszip);
+  const zip = await window.JSZip.loadAsync(await file.arrayBuffer());
+  const docFile = zip.file("word/document.xml"); if (!docFile) throw new Error("Not a Word document");
+  const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main", XMLNS = "http://www.w3.org/XML/1998/namespace";
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(await docFile.async("string"), "application/xml");
+  const cFile = zip.file("word/comments.xml");
+  const cdoc = cFile ? parser.parseFromString(await cFile.async("string"), "application/xml")
+                     : parser.parseFromString(`<w:comments xmlns:w="${W}"/>`, "application/xml");
+  let nextId = 0;
+  for (const el of cdoc.getElementsByTagNameNS(W, "comment")) nextId = Math.max(nextId, (parseInt(el.getAttributeNS(W, "id"), 10) || 0) + 1);
+
+  const body = doc.getElementsByTagNameNS(W, "body")[0];
+  const paras = body ? [...body.getElementsByTagNameNS(W, "p")] : [];
+  if (!paras.length) throw new Error("No paragraphs");
+  const norm = x => str(x).toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9]+/g, " ").trim();
+  const ptext = paras.map(p => norm([...p.getElementsByTagNameNS(W, "t")].map(t => t.textContent).join("")));
+  const top = Math.max(0, ptext.findIndex(t => t));
+  const find = (quote, ref) => {
+    const q = norm(quote);
+    if (q) {
+      let i = ptext.findIndex(t => t.includes(q)); if (i >= 0) return i;
+      const w = q.split(" ");
+      if (w.length > 5) { i = ptext.findIndex(t => t.includes(w.slice(0, 5).join(" "))); if (i < 0) i = ptext.findIndex(t => t.includes(w.slice(-5).join(" "))); if (i >= 0) return i; }
+    }
+    const r = norm(ref); if (r) { const i = ptext.findIndex(t => (" " + t + " ").includes(" " + r + " ")); if (i >= 0) return i; }
+    return -1;
+  };
+  const author = settings().assessor || a.assessor || "Assessor";
+  const initials = author.split(/\s+/).map(w => w.charAt(0)).join("").slice(0, 3).toUpperCase() || "A";
+  const date = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+  const addComment = (pi, text) => {
+    const id = String(nextId++); const p = paras[pi];
+    const c = cdoc.createElementNS(W, "w:comment");
+    c.setAttributeNS(W, "w:id", id); c.setAttributeNS(W, "w:author", author); c.setAttributeNS(W, "w:date", date); c.setAttributeNS(W, "w:initials", initials);
+    for (const line of text.split("\n")) {
+      const cp = cdoc.createElementNS(W, "w:p"), r = cdoc.createElementNS(W, "w:r"), t = cdoc.createElementNS(W, "w:t");
+      t.setAttributeNS(XMLNS, "xml:space", "preserve"); t.textContent = line; r.appendChild(t); cp.appendChild(r); c.appendChild(cp);
+    }
+    cdoc.documentElement.appendChild(c);
+    const mark = tag => { const e = doc.createElementNS(W, tag); e.setAttributeNS(W, "w:id", id); return e; };
+    const pPr = [...p.childNodes].find(n => n.namespaceURI === W && n.localName === "pPr");
+    p.insertBefore(mark("w:commentRangeStart"), pPr ? pPr.nextSibling : p.firstChild);
+    p.appendChild(mark("w:commentRangeEnd"));
+    const ref = doc.createElementNS(W, "w:r"); ref.appendChild(mark("w:commentReference")); p.appendChild(ref);
+  };
+
+  const rv = reviewOf(a, lid); const res = (rv && rv.result) || {}; const mk = markOf(a, lid);
+  let count = 0, unplaced = 0;
+  const fb = str(mk.fb || res.overall).trim(), ff = str(mk.ff || res.action).trim();
+  if (fb || ff) { addComment(top, [fb && "Overall feedback: " + fb, ff && "Action to improve: " + ff].filter(Boolean).join("\n")); count++; }
+  const qres = arr(res.questions).filter(q => q && str(q.ref).trim());
+  for (const q of qres) {
+    const aq = matchQ(a, q.ref); const own = aq && mk.q ? mk.q[aq.id] : null;
+    const k = own && own.v ? own.v : verdictKey(q.verdict);
+    const text = (own && str(own.fb).trim()) || qComment(q); if (!text) continue;
+    let pi = find(q.quote, q.ref); const placed = pi >= 0; if (!placed) { pi = top; unplaced++; }
+    addComment(pi, `${q.ref} (${QV[k].word.toLowerCase()})${placed ? "" : ". This answer wasn't found in the document."}\n${text}`); count++;
+  }
+  if (!qres.length) {   // no question-level results: comment on each criterion instead
+    for (const c of a.criteria) { const t = str(mk.cc[c.id]).trim(); if (t) { addComment(top, `${c.code}: ${t}`); count++; } }
+  }
+
+  const ser = new XMLSerializer();
+  const xml = d => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' + ser.serializeToString(d).replace(/^<\?xml[^>]*\?>\s*/, "");
+  zip.file("word/document.xml", xml(doc), { createFolders: false });
+  zip.file("word/comments.xml", xml(cdoc), { createFolders: false });
+  const relsPath = "word/_rels/document.xml.rels";
+  let rels = zip.file(relsPath) ? await zip.file(relsPath).async("string") : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+  if (!/relationships\/comments"/.test(rels)) rels = rels.replace("</Relationships>", '<Relationship Id="rIdBtecMarkerComments" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/></Relationships>');
+  zip.file(relsPath, rels, { createFolders: false });
+  let ct = await zip.file("[Content_Types].xml").async("string");
+  if (!ct.includes('PartName="/word/comments.xml"')) ct = ct.replace("</Types>", '<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/></Types>');
+  zip.file("[Content_Types].xml", ct);
+  const blob = await zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+  return { blob, count, unplaced };
 }
 
 /* ---------- example ---------- */

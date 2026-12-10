@@ -21,6 +21,11 @@ A single-page app for marking Level 3 BTEC National assignments (marked to the L
 - **Batch upload** (published version): upload one file per learner, choose an existing group or name a new one, and
   Claude finds each learner's name (in the work or the file name), matches or adds them to the group, and marks each
   file in turn. Results can be accepted for the whole batch or checked learner by learner.
+- **Comments in Word** (published version): when the learner's work is a Word (.docx) file, download it back with the
+  guidance added as Word comments: an overall comment at the top and one comment per question, attached to the
+  learner's answer. Comments use your edited mark-book text where you've changed it, and never contain the answers
+  (those stay on screen for the assessor only). Batch upload can download every marked file as one .zip. The original
+  file is kept only while the page is open; after a reload, choose it again in the "Comments in Word" section.
 - **Exports**: CSV of the grid per assignment, and a full JSON backup / restore.
 
 ## Using it
