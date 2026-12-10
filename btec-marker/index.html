@@ -1429,8 +1429,7 @@ async function buildMarkedDocx(a, lid, file) {
 
   const rv = reviewOf(a, lid); const res = (rv && rv.result) || {}; const mk = markOf(a, lid);
   let count = 0, unplaced = 0;
-  const fb = str(mk.fb || res.overall).trim(), ff = str(mk.ff || res.action).trim();
-  if (fb || ff) { addComment(top, [fb && "Overall feedback: " + fb, ff && "Action to improve: " + ff].filter(Boolean).join("\n")); count++; }
+  // Overall feedback and the action to improve stay in the mark book and record; they are not added to the Word file.
   const qres = rvQs(rv);
   for (const q of qres) {
     const aq = matchQ(a, q.ref); const own = aq && mk.q ? mk.q[aq.id] : null;
